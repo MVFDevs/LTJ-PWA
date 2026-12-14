@@ -43,6 +43,14 @@ const NAV_ITEMS: { id: TabId; label: string; icon: typeof ChartLineUp }[] = [
   { id: 'ajustes', label: 'Ajustes', icon: GearSix },
 ];
 
+const HEADER_TITLES: Record<TabId, string> = {
+  cobranza: 'Resumen de Cobranza',
+  reports: 'Registro de Reports',
+  edp: 'Emisión de EDP',
+  obras: 'Mantenedores',
+  ajustes: 'Ajustes del Sistema',
+};
+
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('cobranza');
   const [obras, setObras] = useState<Obra[]>(MOCK_OBRAS);
@@ -231,17 +239,10 @@ export function App() {
   }
 
   const usuarioActivo = userEmail ?? 'Admin';
-
-  const headerTitle =
-    activeTab === 'cobranza'
-      ? 'Resumen de Cobranza'
-      : activeTab === 'reports'
-        ? 'Registro de Reports'
-        : activeTab === 'edp'
-          ? 'Emisión de EDP'
-          : activeTab === 'obras'
-            ? 'Mantenedores'
-            : 'Ajustes del Sistema';
+  const handleLogout = () => {
+    if (supabase) void supabase.auth.signOut();
+    setUserEmail(null);
+  };
 
   return (
     <div className="min-h-screen lg:flex">
@@ -326,10 +327,7 @@ export function App() {
           {userEmail && (
             <button
               type="button"
-              onClick={() => {
-                if (supabase) void supabase.auth.signOut();
-                setUserEmail(null);
-              }}
+              onClick={handleLogout}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--outline)] px-3 py-2 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-container)]"
             >
               <SignOut size={15} weight="bold" />
@@ -345,7 +343,7 @@ export function App() {
         <header className="hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:items-center lg:justify-between lg:border-b lg:border-[var(--outline-variant)] lg:bg-[var(--surface)] lg:px-8 lg:py-4">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-[var(--on-surface)]">
-              {headerTitle}
+              {HEADER_TITLES[activeTab]}
             </h1>
           </div>
         </header>
@@ -368,10 +366,7 @@ export function App() {
                 {userEmail && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (supabase) void supabase.auth.signOut();
-                      setUserEmail(null);
-                    }}
+                    onClick={handleLogout}
                     aria-label="Cerrar sesión"
                     className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-[var(--outline)] text-[var(--danger)] hover:bg-[var(--danger-container)]"
                   >
@@ -392,14 +387,7 @@ export function App() {
               onNewReport={() => setActiveTab('reports')}
               emisorNombre={emisorNombre}
               usuario={usuarioActivo}
-              onLogout={
-                userEmail
-                  ? () => {
-                      if (supabase) void supabase.auth.signOut();
-                      setUserEmail(null);
-                    }
-                  : undefined
-              }
+              onLogout={userEmail ? handleLogout : undefined}
             />
           )}
           {activeTab === 'reports' && (

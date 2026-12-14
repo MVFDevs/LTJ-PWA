@@ -22,7 +22,8 @@ import {
 import { UntitledModal } from '../components/UntitledModal';
 import { db, type AuditLogRecord } from '../db/dexie';
 import { formatFechaHoraSegundos, logAudit } from '../db/auditLog';
-import { formatDateDdMmYyyy } from '../lib/dateFormat';
+import { formatDateDdMmYyyy, formatPeriodoLabel } from '../lib/dateFormat';
+import { generateEdpPdfBlob, openPdfOrDownload } from '../pdf/openEdpPdf';
 
 interface DashboardCorporatePageProps {
   isTerreno: boolean;
@@ -40,17 +41,6 @@ type ActiveModal =
   | null;
 
 type CarteraFilter = 'todos' | 'urgentes' | 'al_dia' | 'pagados';
-
-const formatPeriodoDisplay = (periodo: string): string => {
-  if (!/^\d{4}-\d{2}$/.test(periodo)) return periodo;
-  const [y, m] = periodo.split('-').map(Number);
-  const raw = new Date(y, m - 1, 1).toLocaleDateString('es-CL', {
-    month: 'long',
-    year: 'numeric',
-  });
-  const cleaned = raw.replace(' de ', ' ');
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-};
 
 export function DashboardCorporatePage({
   isTerreno,
@@ -122,7 +112,7 @@ export function DashboardCorporatePage({
           q &&
           !item.obra.toLowerCase().includes(q) &&
           !item.constructora.toLowerCase().includes(q) &&
-          !formatPeriodoDisplay(item.periodo).toLowerCase().includes(q)
+          !formatPeriodoLabel(item.periodo).toLowerCase().includes(q)
         ) {
           return false;
         }
@@ -216,46 +206,29 @@ export function DashboardCorporatePage({
   const handleOpenPdf = async (item: EdpCobranzaItem) => {
     setGeneratingPdfId(item.id);
     try {
-      const [{ pdf }, { EdpDocument }, { loadLogoPngDataUrl }] = await Promise.all([
-        import('@react-pdf/renderer'),
-        import('../pdf/EdpDocument'),
-        import('../pdf/logoPng'),
-      ]);
-      const logoDataUrl = await loadLogoPngDataUrl();
       const neto = Math.round(item.montoTotal / 1.19);
-      const blob = await pdf(
-        <EdpDocument
-          obra={item.obra}
-          constructora={item.constructora}
-          periodoLabel={formatPeriodoDisplay(item.periodo)}
-          fechaEmision={item.fechaEmision}
-          emisorNombre={emisorNombre}
-          usuario={usuario}
-          logoDataUrl={logoDataUrl}
-          items={[
-            {
-              obraId: item.id,
-              obraNombre: item.obra,
-              fecha: item.fechaEmision,
-              numeroReport: 'Resumen',
-              desde: 'Vista previa resumen del período',
-              hasta: item.obra,
-              valorNeto: neto,
-              syncStatus: 'synced',
-              createdAt: Date.now(),
-            },
-          ]}
-        />,
-      ).toBlob();
-
-      const url = URL.createObjectURL(blob);
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `EDP-${item.obra.replace(/\s+/g, '-')}.pdf`;
-        a.click();
-      }
+      const blob = await generateEdpPdfBlob({
+        obra: item.obra,
+        constructora: item.constructora,
+        periodoLabel: formatPeriodoLabel(item.periodo),
+        fechaEmision: item.fechaEmision,
+        emisorNombre,
+        usuario,
+        items: [
+          {
+            obraId: item.id,
+            obraNombre: item.obra,
+            fecha: item.fechaEmision,
+            numeroReport: 'Resumen',
+            desde: 'Vista previa resumen del período',
+            hasta: item.obra,
+            valorNeto: neto,
+            syncStatus: 'synced',
+            createdAt: Date.now(),
+          },
+        ],
+      });
+      openPdfOrDownload(blob, `EDP-${item.obra.replace(/\s+/g, '-')}.pdf`);
       toast.success(`PDF de ${item.obra} listo.`);
     } catch {
       toast.error('No se pudo generar el PDF.');
@@ -462,7 +435,7 @@ export function DashboardCorporatePage({
                     <tr key={item.id} className="hover:bg-[var(--surface-container-high)]/40">
                       <td className="px-4 py-3">
                         <p className="font-bold text-[var(--on-surface)]">
-                          {item.obra} · {formatPeriodoDisplay(item.periodo)}
+                          {item.obra} · {formatPeriodoLabel(item.periodo)}
                         </p>
                       </td>
                       <td className="px-4 py-3 text-[var(--on-surface-variant)]">
@@ -559,7 +532,7 @@ export function DashboardCorporatePage({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-bold text-[var(--on-surface)]">
-                        {item.obra} · {formatPeriodoDisplay(item.periodo)}
+                        {item.obra} · {formatPeriodoLabel(item.periodo)}
                       </p>
                       <p className="text-xs text-[var(--on-surface-variant)]">
                         {item.constructora} · Env. {formatDateDdMmYyyy(item.fechaEnvio)}
@@ -730,7 +703,7 @@ export function DashboardCorporatePage({
               ? `Registrar Abono · ${activeModal.item.obra}`
               : ''
         }
-        subtitle={activeModal ? formatPeriodoDisplay(activeModal.item.periodo) : undefined}
+        subtitle={activeModal ? formatPeriodoLabel(activeModal.item.periodo) : undefined}
         icon={
           activeModal?.type === 'hes' ? (
             <Receipt size={20} weight="duotone" />

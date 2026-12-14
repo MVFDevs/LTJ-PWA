@@ -16,3 +16,15 @@ export function formatTodayDdMmYyyy(date = new Date()): string {
   const y = date.getFullYear();
   return `${d}-${m}-${y}`;
 }
+
+export function formatPeriodoLabel(periodo: string): string {
+  if (!/^\d{4}-\d{2}$/.test(periodo)) return periodo;
+  const [y, m] = periodo.split('-').map(Number);
+  if (!y || !m) return periodo;
+  const raw = new Date(y, m - 1, 1).toLocaleDateString('es-CL', {
+    month: 'long',
+    year: 'numeric',
+  });
+  const cleaned = raw.replace(' de ', ' ');
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}

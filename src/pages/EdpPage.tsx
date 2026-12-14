@@ -6,24 +6,14 @@ import { formatClp } from '../data/mockCobranza';
 import type { Obra } from '../data/mockObras';
 import { logAudit } from '../db/auditLog';
 import { UntitledModal } from '../components/UntitledModal';
-import { formatDateDdMmYyyy, formatTodayDdMmYyyy } from '../lib/dateFormat';
+import { formatDateDdMmYyyy, formatPeriodoLabel, formatTodayDdMmYyyy } from '../lib/dateFormat';
+import { downloadBlob, generateEdpPdfBlob } from '../pdf/openEdpPdf';
 
 interface EdpPageProps {
   obras: Obra[];
   emisorNombre: string;
   usuario: string;
 }
-
-const formatPeriodoLabel = (ym: string): string => {
-  const [y, m] = ym.split('-').map(Number);
-  if (!y || !m) return ym;
-  const raw = new Date(y, m - 1, 1).toLocaleDateString('es-CL', {
-    month: 'long',
-    year: 'numeric',
-  });
-  const cleaned = raw.replace(' de ', ' ');
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-};
 
 export function EdpPage({ obras, emisorNombre, usuario }: EdpPageProps) {
   const [obraId, setObraId] = useState<string>(obras[0]?.id ?? '');
@@ -83,35 +73,20 @@ export function EdpPage({ obras, emisorNombre, usuario }: EdpPageProps) {
     setConfirmReemitOpen(false);
     setGenerating(true);
     try {
-      const [{ pdf }, { EdpDocument }, { loadLogoPngDataUrl }] = await Promise.all([
-        import('@react-pdf/renderer'),
-        import('../pdf/EdpDocument'),
-        import('../pdf/logoPng'),
-      ]);
-      const logoDataUrl = await loadLogoPngDataUrl();
-
       const periodoLabel = formatPeriodoLabel(periodo);
       const hoy = formatTodayDdMmYyyy();
+      const blob = await generateEdpPdfBlob({
+        obra: selectedObra.nombre,
+        constructora: selectedObra.constructora,
+        periodoLabel,
+        fechaEmision: hoy,
+        emisorNombre,
+        usuario,
+        items,
+      });
 
-      const blob = await pdf(
-        <EdpDocument
-          obra={selectedObra.nombre}
-          constructora={selectedObra.constructora}
-          periodoLabel={periodoLabel}
-          fechaEmision={hoy}
-          emisorNombre={emisorNombre}
-          usuario={usuario}
-          logoDataUrl={logoDataUrl}
-          items={items}
-        />,
-      ).toBlob();
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `EDP-${selectedObra.nombre.replace(/\s+/g, '-')}-${periodo}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const filename = `EDP-${selectedObra.nombre.replace(/\s+/g, '-')}-${periodo}.pdf`;
+      downloadBlob(blob, filename);
       await db.edps.put({
         id: `${selectedObra.id}-${periodo}`,
         obra: selectedObra.nombre,
@@ -131,7 +106,7 @@ export function EdpPage({ obras, emisorNombre, usuario }: EdpPageProps) {
         entidad: 'EDP',
         detalle: `${selectedObra.nombre} · ${periodoLabel} · ${items.length} reports · ${formatClp(total)}`,
       });
-      toast.success(`PDF generado: ${a.download}`);
+      toast.success(`PDF generado: ${filename}`);
     } catch {
       toast.error('No se pudo generar el PDF.');
     } finally {
