@@ -22,6 +22,7 @@ export interface ReportDraft {
 
 export interface ReportRecord {
   id?: number;
+  remoteId?: string;
   obraId: string;
   obraNombre: string;
   conductorId?: string;

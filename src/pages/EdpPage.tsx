@@ -8,6 +8,7 @@ import { logAudit } from '../db/auditLog';
 import { UntitledModal } from '../components/UntitledModal';
 import { formatDateDdMmYyyy, formatPeriodoLabel, formatTodayDdMmYyyy } from '../lib/dateFormat';
 import { downloadBlob, generateEdpPdfBlob } from '../pdf/openEdpPdf';
+import { upsertEdpToSupabase } from '../lib/supabaseData';
 
 interface EdpPageProps {
   obras: Obra[];
@@ -87,8 +88,15 @@ export function EdpPage({ obras, emisorNombre, usuario }: EdpPageProps) {
 
       const filename = `EDP-${selectedObra.nombre.replace(/\s+/g, '-')}-${periodo}.pdf`;
       downloadBlob(blob, filename);
+      const remoteEdpId = await upsertEdpToSupabase({
+        obraId: selectedObra.id,
+        periodoYm: periodo,
+        totalNeto,
+        ivaClp: iva,
+        totalClp: total,
+      });
       await db.edps.put({
-        id: `${selectedObra.id}-${periodo}`,
+        id: remoteEdpId ?? `${selectedObra.id}-${periodo}`,
         obra: selectedObra.nombre,
         constructora: selectedObra.constructora,
         periodo: periodoLabel,

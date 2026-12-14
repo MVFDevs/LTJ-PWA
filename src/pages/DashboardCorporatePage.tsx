@@ -24,6 +24,11 @@ import { db, type AuditLogRecord } from '../db/dexie';
 import { formatFechaHoraSegundos, logAudit } from '../db/auditLog';
 import { formatDateDdMmYyyy, formatPeriodoLabel } from '../lib/dateFormat';
 import { generateEdpPdfBlob, openPdfOrDownload } from '../pdf/openEdpPdf';
+import {
+  fetchEdpsFromSupabase,
+  insertPagoInSupabase,
+  registerHesInSupabase,
+} from '../lib/supabaseData';
 
 interface DashboardCorporatePageProps {
   isTerreno: boolean;
@@ -66,11 +71,18 @@ export function DashboardCorporatePage({
     let active = true;
     void db.edps.toArray().then(async (savedEdps) => {
       if (!active) return;
-      if (savedEdps.length === 0) {
-        await db.edps.bulkPut(MOCK_EDP_COBRANZA);
-        if (active) setItems(MOCK_EDP_COBRANZA);
-      } else {
+      if (savedEdps.length > 0) {
         setItems(savedEdps);
+      }
+      const remoteEdps = await fetchEdpsFromSupabase();
+      if (!active) return;
+      if (remoteEdps && remoteEdps.length > 0) {
+        await db.edps.clear();
+        await db.edps.bulkPut(remoteEdps);
+        setItems(remoteEdps);
+      } else if (savedEdps.length === 0) {
+        await db.edps.bulkPut(MOCK_EDP_COBRANZA);
+        setItems(MOCK_EDP_COBRANZA);
       }
     });
     void db.auditLogs
@@ -164,6 +176,9 @@ export function DashboardCorporatePage({
       fechaHes: hesFecha,
     };
     void db.edps.put(updated);
+    if (isOnline) {
+      void registerHesInSupabase(target.id, numero, hesFecha);
+    }
     setItems((prev) => prev.map((it) => (it.id === target.id ? updated : it)));
     appendAudit('Registro HES', 'Cobranza', `${target.obra} · ${numero} (${hesFecha})`);
     toast.success(`HES ${numero} registrada.`);
@@ -193,6 +208,9 @@ export function DashboardCorporatePage({
       abonos: [nuevoAbono, ...(target.abonos ?? [])],
     };
     void db.edps.put(updated);
+    if (isOnline) {
+      void insertPagoInSupabase(target.id, monto);
+    }
     setItems((prev) => prev.map((it) => (it.id === target.id ? updated : it)));
     appendAudit(
       'Registro Abono',

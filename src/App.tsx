@@ -22,10 +22,17 @@ import { MOCK_OBRAS, type Obra } from './data/mockObras';
 import { supabase } from './lib/supabase';
 import { db } from './db/dexie';
 import {
+  ensureUuid,
   fetchCamionesFromSupabase,
   fetchConductoresFromSupabase,
   fetchConstructorasFromSupabase,
   fetchObrasFromSupabase,
+  fetchReportsFromSupabase,
+  syncReportToSupabase,
+  upsertCamionToSupabase,
+  upsertConductorToSupabase,
+  upsertConstructoraToSupabase,
+  upsertObraToSupabase,
   type CamionItem,
   type ConductorItem,
   type ConstructoraItem,
@@ -120,25 +127,56 @@ export function App() {
       fetchConstructorasFromSupabase(),
       fetchCamionesFromSupabase(),
       fetchConductoresFromSupabase(),
-    ]).then(async ([remoteObras, remoteConst, remoteCam, remoteCond]) => {
-      if (remoteObras && remoteObras.length > 0 && (await db.obras.count()) === 0) {
+      fetchReportsFromSupabase(),
+    ]).then(async ([remoteObras, remoteConst, remoteCam, remoteCond, remoteReports]) => {
+      if (remoteObras && remoteObras.length > 0) {
+        await db.obras.clear();
         await db.obras.bulkPut(remoteObras);
         setObras(remoteObras);
       }
-      if (remoteConst && remoteConst.length > 0 && (await db.constructoras.count()) === 0) {
+      if (remoteConst && remoteConst.length > 0) {
+        await db.constructoras.clear();
         await db.constructoras.bulkPut(remoteConst);
         setConstructoras(remoteConst);
       }
-      if (remoteCam && remoteCam.length > 0 && (await db.camiones.count()) === 0) {
+      if (remoteCam && remoteCam.length > 0) {
+        await db.camiones.clear();
         await db.camiones.bulkPut(remoteCam);
         setCamiones(remoteCam);
       }
-      if (remoteCond && remoteCond.length > 0 && (await db.conductores.count()) === 0) {
+      if (remoteCond && remoteCond.length > 0) {
+        await db.conductores.clear();
         await db.conductores.bulkPut(remoteCond);
         setConductores(remoteCond);
       }
+      if (remoteReports && remoteReports.length > 0) {
+        for (const rep of remoteReports) {
+          const existing = await db.reports.where('numeroReport').equals(rep.numeroReport).first();
+          if (existing) {
+            await db.reports.put({ ...existing, ...rep, id: existing.id });
+          } else {
+            await db.reports.add(rep);
+          }
+        }
+      }
     });
   }, [userEmail]);
+
+  useEffect(() => {
+    if (!isOnline || !userEmail) return;
+    void db.reports
+      .where('syncStatus')
+      .equals('pending')
+      .toArray()
+      .then(async (pending) => {
+        for (const rep of pending) {
+          const remoteId = await syncReportToSupabase(rep);
+          if (remoteId) {
+            await db.reports.put({ ...rep, remoteId, syncStatus: 'synced' });
+          }
+        }
+      });
+  }, [isOnline, userEmail]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -204,10 +242,15 @@ export function App() {
   };
 
   const handleSaveObra = (saved: Obra) => {
-    void db.obras.put(saved);
+    const withUuid: Obra = { ...saved, id: ensureUuid(saved.id) };
+    void db.obras.put(withUuid);
+    const parent = constructoras.find((c) => c.nombre === withUuid.constructora);
+    if (parent && isOnline) {
+      void upsertObraToSupabase(withUuid, parent.id);
+    }
     setObras((prev) => {
-      const exists = prev.some((o) => o.id === saved.id);
-      return exists ? prev.map((o) => (o.id === saved.id ? saved : o)) : [saved, ...prev];
+      const exists = prev.some((o) => o.id === withUuid.id);
+      return exists ? prev.map((o) => (o.id === withUuid.id ? withUuid : o)) : [withUuid, ...prev];
     });
   };
 
@@ -220,11 +263,16 @@ export function App() {
     setter: Dispatch<SetStateAction<T[]>>,
     table: { put: (item: T) => Promise<unknown> },
     item: T,
+    remoteSync?: (normalized: T) => Promise<boolean>,
   ) => {
-    void table.put(item);
+    const normalized: T = { ...item, id: ensureUuid(item.id) };
+    void table.put(normalized);
+    if (remoteSync && isOnline) {
+      void remoteSync(normalized);
+    }
     setter((prev) => {
-      const exists = prev.some((x) => x.id === item.id);
-      return exists ? prev.map((x) => (x.id === item.id ? item : x)) : [item, ...prev];
+      const exists = prev.some((x) => x.id === normalized.id);
+      return exists ? prev.map((x) => (x.id === normalized.id ? normalized : x)) : [normalized, ...prev];
     });
   };
 
@@ -412,11 +460,17 @@ export function App() {
               obras={obras}
               onSaveObra={handleSaveObra}
               constructoras={constructoras}
-              onSaveConstructora={(item) => saveEntity(setConstructoras, db.constructoras, item)}
+              onSaveConstructora={(item) =>
+                saveEntity(setConstructoras, db.constructoras, item, upsertConstructoraToSupabase)
+              }
               conductores={conductores}
-              onSaveConductor={(item) => saveEntity(setConductores, db.conductores, item)}
+              onSaveConductor={(item) =>
+                saveEntity(setConductores, db.conductores, item, upsertConductorToSupabase)
+              }
               camiones={camiones}
-              onSaveCamion={(item) => saveEntity(setCamiones, db.camiones, item)}
+              onSaveCamion={(item) =>
+                saveEntity(setCamiones, db.camiones, item, upsertCamionToSupabase)
+              }
             />
           )}
           {activeTab === 'ajustes' && (

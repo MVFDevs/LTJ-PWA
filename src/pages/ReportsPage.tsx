@@ -13,7 +13,11 @@ import toast from 'react-hot-toast';
 import { db, type ReportDraft, type ReportRecord } from '../db/dexie';
 import { formatClp } from '../data/mockCobranza';
 import type { Obra } from '../data/mockObras';
-import type { CamionItem, ConductorItem } from '../lib/supabaseData';
+import {
+  syncReportToSupabase,
+  type CamionItem,
+  type ConductorItem,
+} from '../lib/supabaseData';
 import { logAudit } from '../db/auditLog';
 import { UntitledModal } from '../components/UntitledModal';
 import { formatDateDdMmYyyy } from '../lib/dateFormat';
@@ -158,8 +162,14 @@ export function ReportsPage({
   const handleToggleActive = async (r: ReportRecord) => {
     const isActive = r.activo !== false;
     const updated: ReportRecord = { ...r, activo: !isActive };
-    await db.reports.put(updated);
-    setReports((prev) => prev.map((it) => (it.id === r.id ? updated : it)));
+    const remoteId = isOnline ? await syncReportToSupabase(updated) : null;
+    const finalRecord: ReportRecord = {
+      ...updated,
+      remoteId: remoteId ?? updated.remoteId,
+      syncStatus: remoteId ? 'synced' : 'pending',
+    };
+    await db.reports.put(finalRecord);
+    setReports((prev) => prev.map((it) => (it.id === r.id ? finalRecord : it)));
     await logAudit({
       usuario,
       accion: updated.activo ? 'Reactivación' : 'Desactivación',
@@ -233,10 +243,16 @@ export function ReportsPage({
         desde,
         hasta,
         valorNeto: valor,
-        syncStatus: isOnline ? 'synced' : 'pending',
+        syncStatus: 'pending',
       };
-      await db.reports.put(updated);
-      setReports((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      const remoteId = isOnline ? await syncReportToSupabase(updated) : null;
+      const finalRecord: ReportRecord = {
+        ...updated,
+        remoteId: remoteId ?? updated.remoteId,
+        syncStatus: remoteId ? 'synced' : 'pending',
+      };
+      await db.reports.put(finalRecord);
+      setReports((prev) => prev.map((it) => (it.id === finalRecord.id ? finalRecord : it)));
       await logAudit({
         usuario,
         accion: 'Modificación',
@@ -262,11 +278,18 @@ export function ReportsPage({
       hasta,
       valorNeto: valor,
       activo: true,
-      syncStatus: isOnline ? 'synced' : 'pending',
+      syncStatus: 'pending',
       createdAt: Date.now(),
     };
 
-    const id = await db.reports.add(record);
+    const remoteId = isOnline ? await syncReportToSupabase(record) : null;
+    const finalRecord: ReportRecord = {
+      ...record,
+      remoteId: remoteId ?? undefined,
+      syncStatus: remoteId ? 'synced' : 'pending',
+    };
+
+    const id = await db.reports.add(finalRecord);
     await db.drafts.delete(DRAFT_ID);
     await logAudit({
       usuario,
@@ -275,14 +298,14 @@ export function ReportsPage({
       detalle: `Report #${numero} · ${obra.nombre} · ${conductorNombre} (${camion.patente}) · ${formatClp(valor)}`,
     });
 
-    setReports((prev) => [{ ...record, id }, ...prev]);
+    setReports((prev) => [{ ...finalRecord, id }, ...prev]);
     setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
     setDraftSavedAt(null);
     setModalOpen(false);
     toast.success(
-      isOnline
-        ? `Report #${numero} guardado y sincronizado.`
-        : `Report #${numero} guardado offline (pendiente de sincronización).`,
+      remoteId
+        ? `Report #${numero} guardado y sincronizado en Supabase.`
+        : `Report #${numero} guardado localmente (pendiente de sincronización).`,
     );
   };
 
