@@ -28,6 +28,7 @@ interface ReportsPageProps {
   camiones: CamionItem[];
   isOnline: boolean;
   usuario: string;
+  openCreateSignal?: number;
 }
 
 const DRAFT_ID = 'current_report';
@@ -55,6 +56,7 @@ export function ReportsPage({
   camiones,
   isOnline,
   usuario,
+  openCreateSignal = 0,
 }: ReportsPageProps) {
   const defaultObraId = obras[0]?.id ?? '';
   const defaultConductorId = conductores[0]?.id ?? '';
@@ -110,6 +112,13 @@ export function ReportsPage({
       active = false;
     };
   }, [defaultObraId, defaultConductorId, defaultCamionId]);
+
+  useEffect(() => {
+    if (openCreateSignal > 0) {
+      void openCreateModal();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openCreateSignal]);
 
   const updateField = (field: keyof Omit<ReportDraft, 'id' | 'updatedAt'>, value: string) => {
     setError(null);

@@ -65,6 +65,7 @@ const HEADER_TITLES: Record<TabId, string> = {
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('cobranza');
+  const [openReportSignal, setOpenReportSignal] = useState(0);
   const [obras, setObras] = useState<Obra[]>(MOCK_OBRAS);
   const [constructoras, setConstructoras] = useState<ConstructoraItem[]>([
     { id: 'c1', nombre: 'Constructora EBCO', direccion: 'Av. Apoquindo 4500', personaContacto: 'Claudia Morales', activo: true },
@@ -458,9 +459,16 @@ export function App() {
         {activeTab !== 'cobranza' && (
           <header className="sticky top-0 z-20 border-b border-[var(--outline-variant)] bg-[var(--surface)] lg:hidden">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
-              <h1 className="text-base font-bold tracking-tight text-[var(--on-surface)]">
-                LTJ APP · {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-              </h1>
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/lion-mark.svg"
+                  alt="Logo LTJ"
+                  className="h-8 w-8 shrink-0 object-contain"
+                />
+                <h1 className="text-base font-bold tracking-tight text-[var(--on-surface)]">
+                  LTJ APP · {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+                </h1>
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -490,7 +498,10 @@ export function App() {
               isTerreno={isTerreno}
               onToggleTerreno={() => setIsTerreno((prev) => !prev)}
               isOnline={isOnline}
-              onNewReport={() => setActiveTab('reports')}
+              onNewReport={() => {
+                setActiveTab('reports');
+                setOpenReportSignal((n) => n + 1);
+              }}
               emisorNombre={emisorNombre}
               usuario={usuarioActivo}
               onLogout={userEmail ? handleLogout : undefined}
@@ -503,6 +514,7 @@ export function App() {
               camiones={camiones.filter((c) => c.activo)}
               isOnline={isOnline}
               usuario={usuarioActivo}
+              openCreateSignal={openReportSignal}
             />
           )}
           {activeTab === 'edp' && (
