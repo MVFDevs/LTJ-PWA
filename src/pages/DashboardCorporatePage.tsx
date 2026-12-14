@@ -248,8 +248,9 @@ export function DashboardCorporatePage({
       });
       openPdfOrDownload(blob, `EDP-${item.obra.replace(/\s+/g, '-')}.pdf`);
       toast.success(`PDF de ${item.obra} listo.`);
-    } catch {
-      toast.error('No se pudo generar el PDF.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error desconocido';
+      toast.error(`No se pudo generar el PDF: ${msg}`);
     } finally {
       setGeneratingPdfId(null);
     }

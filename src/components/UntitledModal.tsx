@@ -35,13 +35,13 @@ export function UntitledModal({
         if (!open) onClose();
       }}
       isDismissable
-      className="modal-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="modal-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
     >
       <Modal
-        className={`w-full ${maxWidthClass} rounded-t-2xl border border-[var(--outline)] bg-[var(--surface-container)] shadow-2xl outline-none sm:rounded-2xl`}
+        className={`flex max-h-[90dvh] w-full flex-col overflow-hidden ${maxWidthClass} rounded-2xl border border-[var(--outline)] bg-[var(--surface-container)] shadow-2xl outline-none`}
       >
-        <Dialog className="outline-none">
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--outline-variant)] px-5 pt-5 pb-4">
+        <Dialog className="flex max-h-[90dvh] flex-col overflow-hidden outline-none">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--outline-variant)] px-5 pt-5 pb-4">
             <div className="flex items-start gap-3">
               {icon && (
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--outline)] bg-[var(--surface-container-low)] text-[var(--primary)] shadow-xs">
@@ -73,7 +73,7 @@ export function UntitledModal({
             </button>
           </div>
 
-          <div className="p-5">{children}</div>
+          <div className="overflow-y-auto p-5">{children}</div>
         </Dialog>
       </Modal>
     </ModalOverlay>
