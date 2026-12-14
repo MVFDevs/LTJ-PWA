@@ -1,13 +1,25 @@
 import { useState, type FormEvent } from 'react';
-import { Buildings, PencilSimple, Plus, Power, Truck, User, WarningCircle } from '@phosphor-icons/react';
+import {
+  Buildings,
+  PencilSimple,
+  Plus,
+  Power,
+  ShieldCheck,
+  Truck,
+  User,
+  WarningCircle,
+} from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { ObrasPage } from './ObrasPage';
 import { UntitledModal } from '../components/UntitledModal';
 import type { Obra } from '../data/mockObras';
-import type {
-  CamionItem,
-  ConductorItem,
-  ConstructoraItem,
+import {
+  createAuthUsuarioInSupabase,
+  type CamionItem,
+  type ConductorItem,
+  type ConstructoraItem,
+  type RoleItem,
+  type UsuarioItem,
 } from '../lib/supabaseData';
 import { logAudit } from '../db/auditLog';
 
@@ -21,9 +33,12 @@ interface GestionPageProps {
   onSaveConductor: (item: ConductorItem) => void;
   camiones: CamionItem[];
   onSaveCamion: (item: CamionItem) => void;
+  usuarios: UsuarioItem[];
+  roles: RoleItem[];
+  onSaveUsuario: (item: UsuarioItem) => void;
 }
 
-type SubTab = 'constructoras' | 'obras' | 'conductores' | 'camiones';
+type SubTab = 'constructoras' | 'obras' | 'conductores' | 'camiones' | 'usuarios';
 
 export function GestionPage({
   usuario,
@@ -35,6 +50,9 @@ export function GestionPage({
   onSaveConductor,
   camiones,
   onSaveCamion,
+  usuarios,
+  roles,
+  onSaveUsuario,
 }: GestionPageProps) {
   const [subTab, setSubTab] = useState<SubTab>('constructoras');
   const [modalOpen, setModalOpen] = useState(false);
@@ -43,6 +61,7 @@ export function GestionPage({
     | { kind: 'constructoras'; item: ConstructoraItem }
     | { kind: 'conductores'; item: ConductorItem }
     | { kind: 'camiones'; item: CamionItem }
+    | { kind: 'usuarios'; item: UsuarioItem }
     | null
   >(null);
 
@@ -66,6 +85,15 @@ export function GestionPage({
     marca: '',
     modelo: '',
     tonelaje: '1,8 T',
+    activo: true,
+  });
+
+  const [usuarioForm, setUsuarioForm] = useState({
+    nombre: '',
+    apellido: '',
+    correo: '',
+    rolCodigo: roles[0]?.codigo ?? 'admin',
+    password: '',
     activo: true,
   });
 
@@ -115,7 +143,7 @@ export function GestionPage({
         detalle: `${fullName}: Activo → Inactivo`,
       });
       toast.success(`Conductor "${fullName}" desactivado.`);
-    } else {
+    } else if (confirmDeactivate.kind === 'camiones') {
       const cam = confirmDeactivate.item;
       onSaveCamion({ ...cam, activo: false });
       void logAudit({
@@ -125,6 +153,17 @@ export function GestionPage({
         detalle: `${cam.patente}: Activo → Inactivo`,
       });
       toast.success(`Camión "${cam.patente}" desactivado.`);
+    } else {
+      const u = confirmDeactivate.item;
+      const fullName = [u.nombre, u.apellido].filter(Boolean).join(' ');
+      onSaveUsuario({ ...u, activo: false });
+      void logAudit({
+        usuario,
+        accion: 'Desactivación',
+        entidad: 'Usuarios',
+        detalle: `${fullName}: Activo → Inactivo`,
+      });
+      toast.success(`Usuario "${fullName}" desactivado.`);
     }
     setConfirmDeactivate(null);
   };
@@ -134,6 +173,14 @@ export function GestionPage({
     setConstructoraForm({ nombre: '', direccion: '', personaContacto: '', activo: true });
     setConductorForm({ nombre: '', apellidos: '', telefono: '', correo: '', activo: true });
     setCamionForm({ patente: '', marca: '', modelo: '', tonelaje: '1,8 T', activo: true });
+    setUsuarioForm({
+      nombre: '',
+      apellido: '',
+      correo: '',
+      rolCodigo: roles[0]?.codigo ?? 'admin',
+      password: '',
+      activo: true,
+    });
     setModalOpen(true);
   };
 
@@ -212,6 +259,72 @@ export function GestionPage({
         editingId ? `Camión "${patente}" actualizado.` : `Camión "${patente}" creado.`,
       );
       setModalOpen(false);
+      return;
+    }
+
+    if (subTab === 'usuarios') {
+      const nombre = usuarioForm.nombre.trim();
+      const apellido = usuarioForm.apellido.trim();
+      const correo = usuarioForm.correo.trim();
+      if (!nombre || !apellido) return;
+      const fullName = `${nombre} ${apellido}`.trim();
+
+      if (editingId) {
+        const saved: UsuarioItem = {
+          id: editingId,
+          nombre,
+          apellido,
+          correo,
+          rolCodigo: usuarioForm.rolCodigo,
+          activo: usuarioForm.activo,
+        };
+        onSaveUsuario(saved);
+        await logAudit({
+          usuario,
+          accion: 'Modificación',
+          entidad: 'Usuarios',
+          detalle: `${fullName} · Perfil: ${usuarioForm.rolCodigo}`,
+        });
+        toast.success(`Usuario "${fullName}" actualizado.`);
+        setModalOpen(false);
+        return;
+      }
+
+      if (!correo || usuarioForm.password.length < 6) {
+        toast.error('Ingresa correo válido y contraseña de al menos 6 caracteres.');
+        return;
+      }
+
+      const { id: authId, error: authErr } = await createAuthUsuarioInSupabase({
+        correo,
+        password: usuarioForm.password,
+        nombre,
+        apellido,
+        rolCodigo: usuarioForm.rolCodigo,
+      });
+
+      if (authErr) {
+        toast.error(`Error al crear usuario: ${authErr}`);
+        return;
+      }
+
+      const saved: UsuarioItem = {
+        id: authId ?? crypto.randomUUID(),
+        nombre,
+        apellido,
+        correo,
+        rolCodigo: usuarioForm.rolCodigo,
+        activo: true,
+      };
+      onSaveUsuario(saved);
+      await logAudit({
+        usuario,
+        accion: 'Creación',
+        entidad: 'Usuarios',
+        detalle: `${fullName} · Perfil: ${usuarioForm.rolCodigo}`,
+      });
+      toast.success(`Usuario "${fullName}" creado.`);
+      setModalOpen(false);
     }
   };
 
@@ -224,6 +337,7 @@ export function GestionPage({
             ['obras', 'Obras'],
             ['conductores', 'Conductores'],
             ['camiones', 'Camiones'],
+            ['usuarios', 'Usuarios'],
           ] as [SubTab, string][]
         ).map(([id, label]) => (
           <button
@@ -262,14 +376,18 @@ export function GestionPage({
                   ? 'Mantenedor de Constructoras'
                   : subTab === 'conductores'
                     ? 'Mantenedor de Conductores'
-                    : 'Mantenedor de Camiones'}
+                    : subTab === 'camiones'
+                      ? 'Mantenedor de Camiones'
+                      : 'Mantenedor de Usuarios'}
               </h2>
               <p className="text-xs text-[var(--on-surface-variant)]">
                 {subTab === 'constructoras'
                   ? 'Empresas mandantes, dirección y contacto principal'
                   : subTab === 'conductores'
                     ? 'Conductores con datos de contacto'
-                    : 'Flota disponible con patente, marca, modelo y tonelaje'}
+                    : subTab === 'camiones'
+                      ? 'Flota disponible con patente, marca, modelo y tonelaje'
+                      : 'Usuarios habilitados y perfiles de acceso'}
               </p>
             </div>
 
@@ -283,7 +401,9 @@ export function GestionPage({
                 ? 'Nueva constructora'
                 : subTab === 'conductores'
                   ? 'Nuevo conductor'
-                  : 'Nuevo camión'}
+                  : subTab === 'camiones'
+                    ? 'Nuevo camión'
+                    : 'Nuevo usuario'}
             </button>
           </div>
 
@@ -507,6 +627,88 @@ export function GestionPage({
                   </div>
                 </li>
               ))}
+
+            {subTab === 'usuarios' &&
+              usuarios.map((u) => {
+                const fullName = [u.nombre, u.apellido].filter(Boolean).join(' ');
+                const roleLabel =
+                  roles.find((r) => r.codigo === u.rolCodigo)?.nombre ?? 'Administrador';
+                return (
+                  <li
+                    key={u.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 p-4 ${
+                      u.activo ? '' : 'opacity-60'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <ShieldCheck size={18} className="mt-0.5 text-[var(--primary)]" />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-[var(--on-surface)]">{fullName}</p>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              u.activo
+                                ? 'bg-[var(--success-container)] text-[var(--success)]'
+                                : 'bg-[var(--danger-container)] text-[var(--danger)]'
+                            }`}
+                          >
+                            {u.activo ? 'Activo' : 'Inactivo'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--on-surface-variant)]">
+                          Perfil: {roleLabel}
+                          {u.correo ? ` · ${u.correo}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(u.id);
+                          setUsuarioForm({
+                            nombre: u.nombre,
+                            apellido: u.apellido,
+                            correo: u.correo,
+                            rolCodigo: u.rolCodigo,
+                            password: '',
+                            activo: u.activo,
+                          });
+                          setModalOpen(true);
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--outline)] px-3 py-1.5 text-xs font-medium text-[var(--on-surface)]"
+                      >
+                        <PencilSimple size={14} />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (u.activo) {
+                            setConfirmDeactivate({ kind: 'usuarios', item: u });
+                            return;
+                          }
+                          const next = { ...u, activo: true };
+                          onSaveUsuario(next);
+                          void logAudit({
+                            usuario,
+                            accion: 'Reactivación',
+                            entidad: 'Usuarios',
+                            detalle: `${fullName}: Inactivo → Activo`,
+                          });
+                          toast.success(`Usuario "${fullName}" reactivado.`);
+                        }}
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--outline)] px-3 py-1.5 text-xs font-medium ${
+                          u.activo ? 'text-[var(--warning)]' : 'text-[var(--success)]'
+                        }`}
+                      >
+                        <Power size={14} />
+                        {u.activo ? 'Desactivar' : 'Reactivar'}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
           </ul>
         </div>
       )}
@@ -519,15 +721,19 @@ export function GestionPage({
             ? 'constructora'
             : subTab === 'conductores'
               ? 'conductor'
-              : 'camión'
+              : subTab === 'camiones'
+                ? 'camión'
+                : 'usuario'
         }`}
         icon={
           subTab === 'constructoras' ? (
             <Buildings size={20} weight="duotone" />
           ) : subTab === 'conductores' ? (
             <User size={20} weight="duotone" />
-          ) : (
+          ) : subTab === 'camiones' ? (
             <Truck size={20} weight="duotone" />
+          ) : (
+            <ShieldCheck size={20} weight="duotone" />
           )
         }
         maxWidthClass="max-w-lg"
@@ -678,6 +884,74 @@ export function GestionPage({
             </div>
           )}
 
+          {subTab === 'usuarios' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Nombre</span>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={usuarioForm.nombre}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, nombre: e.target.value }))}
+                  placeholder="Ej. César"
+                  className="w-full px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Apellido</span>
+                <input
+                  type="text"
+                  required
+                  value={usuarioForm.apellido}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, apellido: e.target.value }))}
+                  placeholder="Ej. Palma"
+                  className="w-full px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Correo electrónico</span>
+                <input
+                  type="email"
+                  required={!editingId}
+                  disabled={Boolean(editingId)}
+                  value={usuarioForm.correo}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, correo: e.target.value }))}
+                  placeholder="usuario@leontribujuda.cl"
+                  className="w-full px-3 py-2 text-sm disabled:opacity-60"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Perfil</span>
+                <select
+                  value={usuarioForm.rolCodigo}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, rolCodigo: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm"
+                >
+                  {roles.map((r) => (
+                    <option key={r.codigo} value={r.codigo}>
+                      {r.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!editingId && (
+                <label className="text-xs font-medium text-[var(--on-surface-variant)] sm:col-span-2">
+                  <span>Contraseña inicial</span>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={usuarioForm.password}
+                    onChange={(e) => setUsuarioForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full px-3 py-2 text-sm"
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 border-t border-[var(--outline-variant)] pt-4">
             <button
               type="button"
@@ -714,11 +988,83 @@ export function GestionPage({
                     ? [confirmDeactivate.item.nombre, confirmDeactivate.item.apellidos]
                         .filter(Boolean)
                         .join(' ')
-                    : confirmDeactivate.item.patente}
+                    : confirmDeactivate.kind === 'usuarios'
+                      ? [confirmDeactivate.item.nombre, confirmDeactivate.item.apellido]
+                          .filter(Boolean)
+                          .join(' ')
+                      : confirmDeactivate.item.patente}
               </strong>
               ?
             </p>
-            <div className="flex justify-end gap-2 border-t border-[var(--outline-variant)] pt-4">
+            {subTab === 'usuarios' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Nombre</span>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={usuarioForm.nombre}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, nombre: e.target.value }))}
+                  placeholder="Ej. César"
+                  className="w-full px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Apellido</span>
+                <input
+                  type="text"
+                  required
+                  value={usuarioForm.apellido}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, apellido: e.target.value }))}
+                  placeholder="Ej. Palma"
+                  className="w-full px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Correo electrónico</span>
+                <input
+                  type="email"
+                  required={!editingId}
+                  disabled={Boolean(editingId)}
+                  value={usuarioForm.correo}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, correo: e.target.value }))}
+                  placeholder="usuario@leontribujuda.cl"
+                  className="w-full px-3 py-2 text-sm disabled:opacity-60"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>Perfil</span>
+                <select
+                  value={usuarioForm.rolCodigo}
+                  onChange={(e) => setUsuarioForm((f) => ({ ...f, rolCodigo: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm"
+                >
+                  {roles.map((r) => (
+                    <option key={r.codigo} value={r.codigo}>
+                      {r.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!editingId && (
+                <label className="text-xs font-medium text-[var(--on-surface-variant)] sm:col-span-2">
+                  <span>Contraseña inicial</span>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={usuarioForm.password}
+                    onChange={(e) => setUsuarioForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full px-3 py-2 text-sm"
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-[var(--outline-variant)] pt-4">
               <button
                 type="button"
                 onClick={() => setConfirmDeactivate(null)}

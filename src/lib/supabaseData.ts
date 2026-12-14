@@ -386,3 +386,93 @@ export async function fetchEdpsFromSupabase(): Promise<EdpCobranzaItem[] | null>
     };
   });
 }
+
+export interface RoleItem {
+  codigo: string;
+  nombre: string;
+  descripcion?: string;
+}
+
+export interface UsuarioItem {
+  id: string;
+  nombre: string;
+  apellido: string;
+  correo: string;
+  rolCodigo: string;
+  activo: boolean;
+}
+
+export async function fetchRolesFromSupabase(): Promise<RoleItem[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('roles')
+    .select('codigo, nombre, descripcion')
+    .order('nombre');
+  if (error || !data) return null;
+  return data as RoleItem[];
+}
+
+export async function fetchUsuariosFromSupabase(): Promise<UsuarioItem[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, nombre, rol_codigo, activo')
+    .order('nombre');
+  if (error || !data) return null;
+  return (data as { id: string; nombre: string; rol_codigo: string; activo: boolean }[]).map(
+    (row) => {
+      const parts = row.nombre.trim().split(/\s+/);
+      const nombre = parts[0] ?? row.nombre;
+      const apellido = parts.slice(1).join(' ');
+      return {
+        id: row.id,
+        nombre,
+        apellido,
+        correo: '',
+        rolCodigo: row.rol_codigo || 'admin',
+        activo: row.activo ?? true,
+      };
+    },
+  );
+}
+
+export async function upsertUsuarioProfileToSupabase(item: UsuarioItem): Promise<boolean> {
+  if (!supabase) return false;
+  const fullName = [item.nombre, item.apellido].filter(Boolean).join(' ').trim();
+  const { error } = await supabase.from('profiles').upsert({
+    id: ensureUuid(item.id),
+    nombre: fullName,
+    rol_codigo: item.rolCodigo || 'admin',
+    activo: item.activo,
+  });
+  return !error;
+}
+
+export async function createAuthUsuarioInSupabase(input: {
+  correo: string;
+  password: string;
+  nombre: string;
+  apellido: string;
+  rolCodigo: string;
+}): Promise<{ id: string | null; error?: string }> {
+  if (!supabase) return { id: null };
+  const fullName = [input.nombre, input.apellido].filter(Boolean).join(' ').trim();
+  const { data, error } = await supabase.auth.signUp({
+    email: input.correo,
+    password: input.password,
+    options: {
+      data: { nombre: fullName, rol_codigo: input.rolCodigo },
+    },
+  });
+  if (error) return { id: null, error: error.message };
+  const id = data.user?.id ?? null;
+  if (id) {
+    await supabase.from('profiles').upsert({
+      id,
+      nombre: fullName,
+      rol_codigo: input.rolCodigo || 'admin',
+      activo: true,
+    });
+  }
+  return { id };
+}

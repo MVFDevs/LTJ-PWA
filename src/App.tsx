@@ -28,14 +28,19 @@ import {
   fetchConstructorasFromSupabase,
   fetchObrasFromSupabase,
   fetchReportsFromSupabase,
+  fetchRolesFromSupabase,
+  fetchUsuariosFromSupabase,
   syncReportToSupabase,
   upsertCamionToSupabase,
   upsertConductorToSupabase,
   upsertConstructoraToSupabase,
   upsertObraToSupabase,
+  upsertUsuarioProfileToSupabase,
   type CamionItem,
   type ConductorItem,
   type ConstructoraItem,
+  type RoleItem,
+  type UsuarioItem,
 } from './lib/supabaseData';
 
 const THEME_KEY = 'ltj_theme_mode';
@@ -74,7 +79,16 @@ export function App() {
     { id: 'cond1', nombre: 'Carlos', apellidos: 'Muñoz', telefono: '+56 9 9123 4567', correo: 'carlos@leontribujuda.cl', activo: true },
     { id: 'cond2', nombre: 'Luis', apellidos: 'Rojas', telefono: '+56 9 8234 5678', correo: 'luis@leontribujuda.cl', activo: true },
   ]);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [roles, setRoles] = useState<RoleItem[]>([
+    { codigo: 'admin', nombre: 'Administrador' },
+  ]);
+  const [usuarios, setUsuarios] = useState<UsuarioItem[]>([]);
+  const [authUser, setAuthUser] = useState<{
+    id?: string;
+    email: string;
+    nombre?: string;
+  } | null>(null);
+  const userEmail = authUser?.email ?? null;
   const [installPrompt, setInstallPrompt] = useState<{
     prompt: () => Promise<void>;
     userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -97,7 +111,14 @@ export function App() {
   useEffect(() => {
     if (!supabase) return;
     void supabase.auth.getSession().then(({ data }) => {
-      setUserEmail(data.session?.user?.email ?? null);
+      const u = data.session?.user;
+      if (!u?.email) {
+        setAuthUser(null);
+        return;
+      }
+      const metaNombre =
+        typeof u.user_metadata?.nombre === 'string' ? u.user_metadata.nombre : undefined;
+      setAuthUser({ id: u.id, email: u.email, nombre: metaNombre });
     });
   }, []);
 
@@ -108,12 +129,14 @@ export function App() {
       db.constructoras.toArray(),
       db.camiones.toArray(),
       db.conductores.toArray(),
-    ]).then(([localObras, localConst, localCam, localCond]) => {
+      db.usuarios.toArray(),
+    ]).then(([localObras, localConst, localCam, localCond, localUsers]) => {
       if (!active) return;
       if (localObras.length > 0) setObras(localObras);
       if (localConst.length > 0) setConstructoras(localConst);
       if (localCam.length > 0) setCamiones(localCam);
       if (localCond.length > 0) setConductores(localCond);
+      if (localUsers.length > 0) setUsuarios(localUsers);
     });
     return () => {
       active = false;
@@ -128,38 +151,61 @@ export function App() {
       fetchCamionesFromSupabase(),
       fetchConductoresFromSupabase(),
       fetchReportsFromSupabase(),
-    ]).then(async ([remoteObras, remoteConst, remoteCam, remoteCond, remoteReports]) => {
-      if (remoteObras && remoteObras.length > 0) {
-        await db.obras.clear();
-        await db.obras.bulkPut(remoteObras);
-        setObras(remoteObras);
-      }
-      if (remoteConst && remoteConst.length > 0) {
-        await db.constructoras.clear();
-        await db.constructoras.bulkPut(remoteConst);
-        setConstructoras(remoteConst);
-      }
-      if (remoteCam && remoteCam.length > 0) {
-        await db.camiones.clear();
-        await db.camiones.bulkPut(remoteCam);
-        setCamiones(remoteCam);
-      }
-      if (remoteCond && remoteCond.length > 0) {
-        await db.conductores.clear();
-        await db.conductores.bulkPut(remoteCond);
-        setConductores(remoteCond);
-      }
-      if (remoteReports && remoteReports.length > 0) {
-        for (const rep of remoteReports) {
-          const existing = await db.reports.where('numeroReport').equals(rep.numeroReport).first();
-          if (existing) {
-            await db.reports.put({ ...existing, ...rep, id: existing.id });
-          } else {
-            await db.reports.add(rep);
+      fetchRolesFromSupabase(),
+      fetchUsuariosFromSupabase(),
+    ]).then(
+      async ([
+        remoteObras,
+        remoteConst,
+        remoteCam,
+        remoteCond,
+        remoteReports,
+        remoteRoles,
+        remoteUsers,
+      ]) => {
+        if (remoteObras && remoteObras.length > 0) {
+          await db.obras.clear();
+          await db.obras.bulkPut(remoteObras);
+          setObras(remoteObras);
+        }
+        if (remoteConst && remoteConst.length > 0) {
+          await db.constructoras.clear();
+          await db.constructoras.bulkPut(remoteConst);
+          setConstructoras(remoteConst);
+        }
+        if (remoteCam && remoteCam.length > 0) {
+          await db.camiones.clear();
+          await db.camiones.bulkPut(remoteCam);
+          setCamiones(remoteCam);
+        }
+        if (remoteCond && remoteCond.length > 0) {
+          await db.conductores.clear();
+          await db.conductores.bulkPut(remoteCond);
+          setConductores(remoteCond);
+        }
+        if (remoteRoles && remoteRoles.length > 0) {
+          setRoles(remoteRoles);
+        }
+        if (remoteUsers && remoteUsers.length > 0) {
+          await db.usuarios.clear();
+          await db.usuarios.bulkPut(remoteUsers);
+          setUsuarios(remoteUsers);
+        }
+        if (remoteReports && remoteReports.length > 0) {
+          for (const rep of remoteReports) {
+            const existing = await db.reports
+              .where('numeroReport')
+              .equals(rep.numeroReport)
+              .first();
+            if (existing) {
+              await db.reports.put({ ...existing, ...rep, id: existing.id });
+            } else {
+              await db.reports.add(rep);
+            }
           }
         }
-      }
-    });
+      },
+    );
   }, [userEmail]);
 
   useEffect(() => {
@@ -208,7 +254,8 @@ export function App() {
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (supabase) void supabase.auth.signOut();
-        setUserEmail(null);
+        setAuthUser(null);
+        setActiveTab('cobranza');
       }, INACTIVITY_MS);
     };
     const events = ['mousemove', 'keydown', 'click', 'touchstart'] as const;
@@ -279,17 +326,28 @@ export function App() {
   if (supabase && !userEmail) {
     return (
       <LoginPage
-        onLoginSuccess={(email) => setUserEmail(email)}
+        onLoginSuccess={(u) => {
+          setActiveTab('cobranza');
+          setAuthUser(u);
+        }}
         canInstallPwa={Boolean(installPrompt)}
         onInstallPwa={() => void handleInstallPwa()}
       />
     );
   }
 
-  const usuarioActivo = userEmail ?? 'Admin';
+  const matchedProfile = usuarios.find(
+    (u) => (authUser?.id && u.id === authUser.id) || (userEmail && u.correo === userEmail),
+  );
+  const usuarioActivo =
+    (matchedProfile
+      ? [matchedProfile.nombre, matchedProfile.apellido].filter(Boolean).join(' ')
+      : authUser?.nombre) || 'Administrador';
+
   const handleLogout = () => {
     if (supabase) void supabase.auth.signOut();
-    setUserEmail(null);
+    setAuthUser(null);
+    setActiveTab('cobranza');
   };
 
   return (
@@ -358,8 +416,8 @@ export function App() {
           </div>
 
           {userEmail && (
-            <p className="truncate text-xs text-[var(--on-surface-variant)]" title={userEmail}>
-              {userEmail}
+            <p className="truncate text-xs font-medium text-[var(--on-surface)]" title={usuarioActivo}>
+              {usuarioActivo}
             </p>
           )}
 
@@ -470,6 +528,11 @@ export function App() {
               camiones={camiones}
               onSaveCamion={(item) =>
                 saveEntity(setCamiones, db.camiones, item, upsertCamionToSupabase)
+              }
+              usuarios={usuarios}
+              roles={roles}
+              onSaveUsuario={(item) =>
+                saveEntity(setUsuarios, db.usuarios, item, upsertUsuarioProfileToSupabase)
               }
             />
           )}

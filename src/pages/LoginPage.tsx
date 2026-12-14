@@ -3,7 +3,7 @@ import { DownloadSimple, SignIn } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabase';
 
 interface LoginPageProps {
-  onLoginSuccess: (email: string) => void;
+  onLoginSuccess: (user: { id?: string; email: string; nombre?: string }) => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
 }
@@ -32,7 +32,15 @@ export function LoginPage({
         setError(authError.message);
         return;
       }
-      onLoginSuccess(data.user?.email ?? email.trim());
+      const metaNombre =
+        typeof data.user?.user_metadata?.nombre === 'string'
+          ? data.user.user_metadata.nombre
+          : undefined;
+      onLoginSuccess({
+        id: data.user?.id,
+        email: data.user?.email ?? email.trim(),
+        nombre: metaNombre,
+      });
     } finally {
       setLoading(false);
     }

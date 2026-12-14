@@ -5,6 +5,7 @@ import type {
   CamionItem,
   ConductorItem,
   ConstructoraItem,
+  UsuarioItem,
 } from '../lib/supabaseData';
 
 export interface ReportDraft {
@@ -58,10 +59,11 @@ class LtjDatabase extends Dexie {
   conductores!: Table<ConductorItem, string>;
   camiones!: Table<CamionItem, string>;
   edps!: Table<EdpCobranzaItem, string>;
+  usuarios!: Table<UsuarioItem, string>;
 
   constructor() {
     super('ltj_pwa_db');
-    this.version(6).stores({
+    this.version(7).stores({
       drafts: 'id',
       reports: '++id, &numeroReport, obraId, conductorId, camionId, fecha, syncStatus, createdAt',
       auditLogs: '++id, entidad, accion, createdAt',
@@ -70,6 +72,7 @@ class LtjDatabase extends Dexie {
       conductores: 'id, nombre, activo',
       camiones: 'id, patente, activo',
       edps: 'id, obra, periodo, estadoHes',
+      usuarios: 'id, nombre, correo, rolCodigo, activo',
     });
   }
 }
