@@ -1,3 +1,6 @@
+import { pdf } from '@react-pdf/renderer';
+import { EdpDocument } from './EdpDocument';
+import { loadLogoPngDataUrl } from './logoPng';
 import type { ReportRecord } from '../db/dexie';
 
 export interface GenerateEdpPdfInput {
@@ -11,11 +14,6 @@ export interface GenerateEdpPdfInput {
 }
 
 export async function generateEdpPdfBlob(input: GenerateEdpPdfInput): Promise<Blob> {
-  const [{ pdf }, { EdpDocument }, { loadLogoPngDataUrl }] = await Promise.all([
-    import('@react-pdf/renderer'),
-    import('./EdpDocument'),
-    import('./logoPng'),
-  ]);
   const logoDataUrl = await loadLogoPngDataUrl();
 
   return pdf(
