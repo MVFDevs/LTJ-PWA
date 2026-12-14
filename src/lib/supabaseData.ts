@@ -456,23 +456,15 @@ export async function createAuthUsuarioInSupabase(input: {
   rolCodigo: string;
 }): Promise<{ id: string | null; error?: string }> {
   if (!supabase) return { id: null };
-  const fullName = [input.nombre, input.apellido].filter(Boolean).join(' ').trim();
-  const { data, error } = await supabase.auth.signUp({
-    email: input.correo,
-    password: input.password,
-    options: {
-      data: { nombre: fullName, rol_codigo: input.rolCodigo },
-    },
-  });
-  if (error) return { id: null, error: error.message };
-  const id = data.user?.id ?? null;
-  if (id) {
-    await supabase.from('profiles').upsert({
-      id,
-      nombre: fullName,
-      rol_codigo: input.rolCodigo || 'admin',
-      activo: true,
-    });
+  const { data, error } = await supabase.functions.invoke<{ id?: string; error?: string }>(
+    'admin-create-user',
+    { body: input },
+  );
+  if (error) {
+    return { id: null, error: error.message };
   }
-  return { id };
+  if (data?.error) {
+    return { id: null, error: data.error };
+  }
+  return { id: data?.id ?? null };
 }
