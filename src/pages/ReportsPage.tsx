@@ -115,7 +115,7 @@ export function ReportsPage({
 
   useEffect(() => {
     if (openCreateSignal > 0) {
-      void openCreateModal();
+      openCreateModal();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openCreateSignal]);
@@ -133,21 +133,28 @@ export function ReportsPage({
     }
   };
 
-  const openCreateModal = async () => {
+  const openCreateModal = () => {
     setEditingReport(null);
     setError(null);
-    const savedDraft = await db.drafts.get(DRAFT_ID);
-    if (savedDraft) {
-      setDraft({
-        ...createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
-        ...savedDraft,
-      });
-      setDraftSavedAt(savedDraft.updatedAt);
-    } else {
-      setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
-      setDraftSavedAt(null);
-    }
     setModalOpen(true);
+    void db.drafts
+      .get(DRAFT_ID)
+      .then((savedDraft) => {
+        if (savedDraft) {
+          setDraft({
+            ...createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+            ...savedDraft,
+          });
+          setDraftSavedAt(savedDraft.updatedAt);
+        } else {
+          setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+          setDraftSavedAt(null);
+        }
+      })
+      .catch(() => {
+        setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+        setDraftSavedAt(null);
+      });
   };
 
   const openEditModal = (r: ReportRecord) => {
@@ -332,7 +339,7 @@ export function ReportsPage({
 
         <button
           type="button"
-          onClick={() => void openCreateModal()}
+          onClick={openCreateModal}
           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 py-2 text-xs font-bold text-[var(--on-primary)] hover:opacity-90"
         >
           <Plus size={16} weight="bold" />

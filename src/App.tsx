@@ -466,7 +466,7 @@ export function App() {
                   className="h-8 w-8 shrink-0 object-contain"
                 />
                 <h1 className="text-base font-bold tracking-tight text-[var(--on-surface)]">
-                  LTJ APP · {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+                  {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
                 </h1>
               </div>
               <div className="flex items-center gap-2">
