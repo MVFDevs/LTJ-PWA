@@ -1,0 +1,673 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  CheckCircle,
+  ClipboardText,
+  Clock,
+  CloudArrowUp,
+  PencilSimple,
+  Plus,
+  Power,
+  WarningCircle,
+} from '@phosphor-icons/react';
+import toast from 'react-hot-toast';
+import { db, type ReportDraft, type ReportRecord } from '../db/dexie';
+import { formatClp } from '../data/mockCobranza';
+import type { Obra } from '../data/mockObras';
+import type { CamionItem, ConductorItem } from '../lib/supabaseData';
+import { logAudit } from '../db/auditLog';
+import { UntitledModal } from '../components/UntitledModal';
+import { formatDateDdMmYyyy } from '../lib/dateFormat';
+
+interface ReportsPageProps {
+  obras: Obra[];
+  conductores: ConductorItem[];
+  camiones: CamionItem[];
+  isOnline: boolean;
+  usuario: string;
+}
+
+const DRAFT_ID = 'current_report';
+
+const createEmptyDraft = (
+  defaultObraId: string,
+  defaultConductorId: string,
+  defaultCamionId: string,
+): ReportDraft => ({
+  id: DRAFT_ID,
+  obraId: defaultObraId,
+  conductorId: defaultConductorId,
+  camionId: defaultCamionId,
+  fecha: new Date().toISOString().slice(0, 10),
+  numeroReport: '',
+  desde: '',
+  hasta: '',
+  valorNeto: '',
+  updatedAt: Date.now(),
+});
+
+export function ReportsPage({
+  obras,
+  conductores,
+  camiones,
+  isOnline,
+  usuario,
+}: ReportsPageProps) {
+  const defaultObraId = obras[0]?.id ?? '';
+  const defaultConductorId = conductores[0]?.id ?? '';
+  const defaultCamionId = camiones[0]?.id ?? '';
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingReport, setEditingReport] = useState<ReportRecord | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<ReportRecord | null>(null);
+  const [draft, setDraft] = useState<ReportDraft>(() =>
+    createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+  );
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [filterObra, setFilterObra] = useState('');
+  const [filterFecha, setFilterFecha] = useState('');
+  const [filterNumero, setFilterNumero] = useState('');
+  const [filterConductor, setFilterConductor] = useState('');
+  const [filterCamion, setFilterCamion] = useState('');
+
+  const filteredReports = useMemo(() => {
+    return reports.filter((r) => {
+      if (filterObra && r.obraId !== filterObra) return false;
+      if (filterFecha && r.fecha !== filterFecha) return false;
+      if (filterNumero && !r.numeroReport.toLowerCase().includes(filterNumero.toLowerCase())) {
+        return false;
+      }
+      if (filterConductor && r.conductorId !== filterConductor) return false;
+      if (filterCamion && r.camionId !== filterCamion) return false;
+      return true;
+    });
+  }, [reports, filterObra, filterFecha, filterNumero, filterConductor, filterCamion]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [savedDraft, savedReports] = await Promise.all([
+        db.drafts.get(DRAFT_ID),
+        db.reports.orderBy('createdAt').reverse().toArray(),
+      ]);
+      if (!active) return;
+      if (savedDraft) {
+        setDraft({
+          ...createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+          ...savedDraft,
+        });
+        setDraftSavedAt(savedDraft.updatedAt);
+      }
+      setReports(savedReports);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [defaultObraId, defaultConductorId, defaultCamionId]);
+
+  const updateField = (field: keyof Omit<ReportDraft, 'id' | 'updatedAt'>, value: string) => {
+    setError(null);
+    const next: ReportDraft = {
+      ...draft,
+      [field]: value,
+      updatedAt: Date.now(),
+    };
+    setDraft(next);
+    if (!editingReport) {
+      void db.drafts.put(next).then(() => setDraftSavedAt(next.updatedAt));
+    }
+  };
+
+  const openCreateModal = async () => {
+    setEditingReport(null);
+    setError(null);
+    const savedDraft = await db.drafts.get(DRAFT_ID);
+    if (savedDraft) {
+      setDraft({
+        ...createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+        ...savedDraft,
+      });
+      setDraftSavedAt(savedDraft.updatedAt);
+    } else {
+      setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+      setDraftSavedAt(null);
+    }
+    setModalOpen(true);
+  };
+
+  const openEditModal = (r: ReportRecord) => {
+    setEditingReport(r);
+    setError(null);
+    setDraft({
+      id: DRAFT_ID,
+      obraId: r.obraId,
+      conductorId: r.conductorId ?? defaultConductorId,
+      camionId: r.camionId ?? defaultCamionId,
+      fecha: r.fecha,
+      numeroReport: r.numeroReport,
+      desde: r.desde,
+      hasta: r.hasta,
+      valorNeto: String(r.valorNeto),
+      updatedAt: Date.now(),
+    });
+    setModalOpen(true);
+  };
+
+  const handleToggleActive = async (r: ReportRecord) => {
+    const isActive = r.activo !== false;
+    const updated: ReportRecord = { ...r, activo: !isActive };
+    await db.reports.put(updated);
+    setReports((prev) => prev.map((it) => (it.id === r.id ? updated : it)));
+    await logAudit({
+      usuario,
+      accion: updated.activo ? 'Reactivación' : 'Desactivación',
+      entidad: 'Reports',
+      detalle: `Report #${r.numeroReport} · ${r.obraNombre}: ${isActive ? 'Activo → Inactivo' : 'Inactivo → Activo'}`,
+    });
+    toast.success(
+      updated.activo
+        ? `Report #${r.numeroReport} reactivado.`
+        : `Report #${r.numeroReport} desactivado (excluido de EDP).`,
+    );
+    setConfirmDeactivate(null);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const numero = draft.numeroReport.trim();
+    const desde = draft.desde.trim();
+    const hasta = draft.hasta.trim();
+    const valor = Number(draft.valorNeto);
+    const obra = obras.find((o) => o.id === draft.obraId);
+    const conductor = conductores.find((c) => c.id === draft.conductorId);
+    const camion = camiones.find((c) => c.id === draft.camionId);
+
+    if (!obra) {
+      setError('Selecciona una obra válida.');
+      return;
+    }
+    if (!conductor) {
+      setError('Selecciona un conductor.');
+      return;
+    }
+    if (!camion) {
+      setError('Selecciona un camión.');
+      return;
+    }
+    if (!numero) {
+      setError('Ingresa el N° de report del talonario físico.');
+      return;
+    }
+    if (!desde || !hasta) {
+      setError('Completa los campos Desde y Hasta.');
+      return;
+    }
+    if (!Number.isInteger(valor) || valor <= 0) {
+      setError('El valor neto debe ser un monto entero positivo en CLP.');
+      return;
+    }
+
+    const existing = await db.reports.where('numeroReport').equals(numero).first();
+    if (existing && existing.id !== editingReport?.id) {
+      setError(`El N° de report ${numero} ya fue registrado.`);
+      return;
+    }
+
+    const conductorNombre = [conductor.nombre, conductor.apellidos].filter(Boolean).join(' ');
+
+    if (editingReport) {
+      const updated: ReportRecord = {
+        ...editingReport,
+        obraId: obra.id,
+        obraNombre: obra.nombre,
+        conductorId: conductor.id,
+        conductorNombre,
+        camionId: camion.id,
+        camionPatente: camion.patente,
+        fecha: draft.fecha,
+        numeroReport: numero,
+        desde,
+        hasta,
+        valorNeto: valor,
+        syncStatus: isOnline ? 'synced' : 'pending',
+      };
+      await db.reports.put(updated);
+      setReports((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      await logAudit({
+        usuario,
+        accion: 'Modificación',
+        entidad: 'Reports',
+        detalle: `Report #${numero} · ${obra.nombre} · ${formatClp(editingReport.valorNeto)} → ${formatClp(valor)}`,
+      });
+      setModalOpen(false);
+      setEditingReport(null);
+      toast.success(`Report #${numero} actualizado.`);
+      return;
+    }
+
+    const record: ReportRecord = {
+      obraId: obra.id,
+      obraNombre: obra.nombre,
+      conductorId: conductor.id,
+      conductorNombre,
+      camionId: camion.id,
+      camionPatente: camion.patente,
+      fecha: draft.fecha,
+      numeroReport: numero,
+      desde,
+      hasta,
+      valorNeto: valor,
+      activo: true,
+      syncStatus: isOnline ? 'synced' : 'pending',
+      createdAt: Date.now(),
+    };
+
+    const id = await db.reports.add(record);
+    await db.drafts.delete(DRAFT_ID);
+    await logAudit({
+      usuario,
+      accion: 'Creación',
+      entidad: 'Reports',
+      detalle: `Report #${numero} · ${obra.nombre} · ${conductorNombre} (${camion.patente}) · ${formatClp(valor)}`,
+    });
+
+    setReports((prev) => [{ ...record, id }, ...prev]);
+    setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+    setDraftSavedAt(null);
+    setModalOpen(false);
+    toast.success(
+      isOnline
+        ? `Report #${numero} guardado y sincronizado.`
+        : `Report #${numero} guardado offline (pendiente de sincronización).`,
+    );
+  };
+
+  return (
+    <main className="mx-auto max-w-6xl space-y-5 px-4 pt-5 pb-28 lg:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-[var(--on-surface)]">
+            Reports registrados
+          </h2>
+          <p className="text-xs text-[var(--on-surface-variant)] tabular-nums">
+            Mostrando {filteredReports.length} de {reports.length}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void openCreateModal()}
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 py-2 text-xs font-bold text-[var(--on-primary)] hover:opacity-90"
+        >
+          <Plus size={16} weight="bold" />
+          Nuevo Report
+        </button>
+      </div>
+
+      <div className="grid gap-2 rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container)] p-3 sm:grid-cols-5">
+        <select
+          aria-label="Filtrar por obra"
+          value={filterObra}
+          onChange={(e) => setFilterObra(e.target.value)}
+          className="px-2.5 py-2 text-xs"
+        >
+          <option value="">Todas las obras</option>
+          {obras.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.nombre}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filtrar por conductor"
+          value={filterConductor}
+          onChange={(e) => setFilterConductor(e.target.value)}
+          className="px-2.5 py-2 text-xs"
+        >
+          <option value="">Todos los conductores</option>
+          {conductores.map((c) => (
+            <option key={c.id} value={c.id}>
+              {[c.nombre, c.apellidos].filter(Boolean).join(' ')}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filtrar por camión"
+          value={filterCamion}
+          onChange={(e) => setFilterCamion(e.target.value)}
+          className="px-2.5 py-2 text-xs"
+        >
+          <option value="">Todos los camiones</option>
+          {camiones.map((cam) => (
+            <option key={cam.id} value={cam.id}>
+              {cam.patente}
+            </option>
+          ))}
+        </select>
+
+        <input
+          type="date"
+          aria-label="Filtrar por fecha"
+          value={filterFecha}
+          onChange={(e) => setFilterFecha(e.target.value)}
+          className="px-2.5 py-2 text-xs tabular-nums"
+        />
+
+        <input
+          type="text"
+          aria-label="Filtrar por N° report"
+          value={filterNumero}
+          onChange={(e) => setFilterNumero(e.target.value)}
+          placeholder="N° report..."
+          className="px-2.5 py-2 text-xs tabular-nums"
+        />
+      </div>
+
+      {filteredReports.length === 0 ? (
+        <p className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container)] p-5 text-sm text-[var(--on-surface-variant)]">
+          No hay reports que coincidan con los filtros.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container)]">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-variant)]">
+              <tr>
+                <th className="px-4 py-3 font-bold">N° Report</th>
+                <th className="px-4 py-3 font-bold">Fecha</th>
+                <th className="px-4 py-3 font-bold">Obra</th>
+                <th className="px-4 py-3 font-bold">Conductor</th>
+                <th className="px-4 py-3 font-bold">Camión</th>
+                <th className="px-4 py-3 font-bold">Desde</th>
+                <th className="px-4 py-3 font-bold">Hasta</th>
+                <th className="px-4 py-3 text-right font-bold">Valor Neto</th>
+                <th className="px-4 py-3 font-bold">Estado</th>
+                <th className="px-4 py-3 text-right font-bold">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--outline-variant)]">
+              {filteredReports.map((r) => {
+                const isActive = r.activo !== false;
+                return (
+                  <tr
+                    key={r.id ?? r.numeroReport}
+                    className={`hover:bg-[var(--surface-container-high)]/40 ${
+                      isActive ? '' : 'opacity-60'
+                    }`}
+                  >
+                    <td className="px-4 py-3 font-bold text-[var(--on-surface)] tabular-nums">
+                      #{r.numeroReport}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--on-surface-variant)] tabular-nums">
+                      {formatDateDdMmYyyy(r.fecha)}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-[var(--on-surface)]">
+                      {r.obraNombre}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--on-surface-variant)]">
+                      {r.conductorNombre ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--on-surface-variant)] tabular-nums">
+                      {r.camionPatente ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--on-surface-variant)]">{r.desde}</td>
+                    <td className="px-4 py-3 text-[var(--on-surface-variant)]">{r.hasta}</td>
+                    <td className="px-4 py-3 text-right font-bold text-[var(--on-surface)] tabular-nums">
+                      {formatClp(r.valorNeto)}
+                    </td>
+                    <td className="px-4 py-3">
+                      {!isActive ? (
+                        <span className="inline-flex items-center rounded-full bg-[var(--danger-container)] px-2 py-0.5 text-[11px] font-bold text-[var(--danger)]">
+                          Inactivo
+                        </span>
+                      ) : r.syncStatus === 'synced' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-container)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">
+                          <CheckCircle size={12} weight="fill" />
+                          Sincronizado
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warning-container)] px-2 py-0.5 text-[11px] font-medium text-[var(--warning)]">
+                          <CloudArrowUp size={12} weight="bold" />
+                          Pendiente
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(r)}
+                          aria-label={`Editar Report #${r.numeroReport}`}
+                          className="rounded-lg border border-[var(--outline)] p-1.5 text-[var(--on-surface-variant)] hover:bg-[var(--surface-container-high)] hover:text-[var(--on-surface)]"
+                        >
+                          <PencilSimple size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isActive) {
+                              setConfirmDeactivate(r);
+                            } else {
+                              void handleToggleActive(r);
+                            }
+                          }}
+                          aria-label={
+                            isActive
+                              ? `Desactivar Report #${r.numeroReport}`
+                              : `Reactivar Report #${r.numeroReport}`
+                          }
+                          className={`rounded-lg border border-[var(--outline)] p-1.5 ${
+                            isActive ? 'text-[var(--warning)]' : 'text-[var(--success)]'
+                          }`}
+                        >
+                          <Power size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <UntitledModal
+        isOpen={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingReport(null);
+        }}
+        title={editingReport ? `Editar Report #${editingReport.numeroReport}` : 'Nuevo Report'}
+        subtitle={
+          editingReport
+            ? 'Modifica los datos del report registrado'
+            : draftSavedAt
+              ? 'Borrador guardado automáticamente en el dispositivo'
+              : 'Ingresa los datos del talonario físico'
+        }
+        icon={<ClipboardText size={20} weight="duotone" />}
+        maxWidthClass="max-w-xl"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!editingReport && draftSavedAt && (
+            <p className="inline-flex items-center gap-1.5 text-xs text-[var(--on-surface-variant)]">
+              <Clock size={14} />
+              Borrador recuperado automáticamente
+            </p>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-[var(--danger-container)] px-3 py-2 text-xs font-medium text-[var(--danger)]"
+            >
+              {error}
+            </p>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Obra</span>
+              <select
+                value={draft.obraId}
+                onChange={(e) => updateField('obraId', e.target.value)}
+                className="w-full px-3 py-2 text-sm"
+              >
+                {obras.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Fecha</span>
+              <input
+                type="date"
+                value={draft.fecha}
+                onChange={(e) => updateField('fecha', e.target.value)}
+                className="w-full px-3 py-2 text-sm tabular-nums"
+              />
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Conductor</span>
+              <select
+                value={draft.conductorId}
+                onChange={(e) => updateField('conductorId', e.target.value)}
+                className="w-full px-3 py-2 text-sm"
+              >
+                {conductores.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {[c.nombre, c.apellidos].filter(Boolean).join(' ')}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Camión</span>
+              <select
+                value={draft.camionId}
+                onChange={(e) => updateField('camionId', e.target.value)}
+                className="w-full px-3 py-2 text-sm"
+              >
+                {camiones.map((cam) => (
+                  <option key={cam.id} value={cam.id}>
+                    {cam.patente}
+                    {cam.marca ? ` · ${cam.marca}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>N° de report (talonario)</span>
+              <input
+                type="text"
+                autoFocus
+                value={draft.numeroReport}
+                onChange={(e) => updateField('numeroReport', e.target.value)}
+                placeholder="Ej. 1042"
+                className="w-full px-3 py-2 text-sm tabular-nums"
+              />
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Valor Neto (CLP)</span>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={draft.valorNeto}
+                onChange={(e) => updateField('valorNeto', e.target.value)}
+                placeholder="Ej. 250000"
+                className="w-full px-3 py-2 text-sm tabular-nums"
+              />
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Desde</span>
+              <input
+                type="text"
+                value={draft.desde}
+                onChange={(e) => updateField('desde', e.target.value)}
+                placeholder="Origen / Faena"
+                className="w-full px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)]">
+              <span>Hasta</span>
+              <input
+                type="text"
+                value={draft.hasta}
+                onChange={(e) => updateField('hasta', e.target.value)}
+                placeholder="Destino"
+                className="w-full px-3 py-2 text-sm"
+              />
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-[var(--outline-variant)] pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                setModalOpen(false);
+                setEditingReport(null);
+              }}
+              className="min-h-[40px] rounded-xl border border-[var(--outline)] px-4 py-2 text-xs font-medium text-[var(--on-surface)]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="min-h-[40px] rounded-xl bg-[var(--primary)] px-5 py-2 text-xs font-bold text-[var(--on-primary)] hover:opacity-90"
+            >
+              {editingReport ? 'Guardar cambios' : 'Registrar Report'}
+            </button>
+          </div>
+        </form>
+      </UntitledModal>
+
+      <UntitledModal
+        isOpen={Boolean(confirmDeactivate)}
+        onClose={() => setConfirmDeactivate(null)}
+        title="Confirmar desactivación"
+        subtitle="El report quedará excluido de futuras emisiones de EDP"
+        icon={<WarningCircle size={20} weight="duotone" />}
+      >
+        {confirmDeactivate && (
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--on-surface)]">
+              ¿Seguro que deseas desactivar el <strong>Report #{confirmDeactivate.numeroReport}</strong> ({confirmDeactivate.obraNombre})?
+            </p>
+            <div className="flex justify-end gap-2 border-t border-[var(--outline-variant)] pt-4">
+              <button
+                type="button"
+                onClick={() => setConfirmDeactivate(null)}
+                className="min-h-[40px] rounded-xl border border-[var(--outline)] px-4 py-2 text-xs font-medium text-[var(--on-surface)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleToggleActive(confirmDeactivate)}
+                className="min-h-[40px] rounded-xl bg-[var(--danger)] px-4 py-2 text-xs font-bold text-white"
+              >
+                Sí, desactivar
+              </button>
+            </div>
+          </div>
+        )}
+      </UntitledModal>
+    </main>
+  );
+}
