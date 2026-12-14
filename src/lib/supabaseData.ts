@@ -461,7 +461,17 @@ export async function createAuthUsuarioInSupabase(input: {
     { body: input },
   );
   if (error) {
-    return { id: null, error: error.message };
+    let detailed = error.message;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const body = (await ctx.json()) as { error?: string };
+        if (body?.error) detailed = body.error;
+      } catch {
+        // fallback to error.message
+      }
+    }
+    return { id: null, error: detailed };
   }
   if (data?.error) {
     return { id: null, error: data.error };
