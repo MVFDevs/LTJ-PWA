@@ -44,3 +44,15 @@
 1. **Validación en producción (`https://app.leontribujuda.cl`):** Probar en terreno (teléfono + escritorio) la creación de un report con guías, comentarios, firma de conductor (Ajustes) + firma de cliente (Reports) y recepción del PDF por correo en el email de la obra.
 2. **Snapshots `edp_items` y Storage `edp_pdf`:** Persistir los ítems congelados en `edp_items` y subir el PDF generado al bucket privado `edp/` de Supabase Storage.
 3. **Backups automáticos a Google Drive:** Configurar el workflow diario de GitHub Actions con `rclone` + `age` (`docs/backup.md`).
+
+## 4. Contexto Rápido para Retomar Mañana
+- **Prompt inicial sugerido:** `lee docs/estado-actual.md para continuar con este proyecto`
+- **Archivos clave:**
+  - Navegación y estado global: `src/App.tsx`
+  - Reports, guías, comentarios, firma cliente y envío PDF: `src/pages/ReportsPage.tsx`
+  - PDF Reporte Diario (talonario físico + paleta EDP): `src/pdf/ReportDocument.tsx`, `src/pdf/openReportPdf.tsx`
+  - Lienzo de firma táctil: `src/components/SignaturePad.tsx`
+  - Firma del conductor/usuario logueado: `src/pages/AjustesPage.tsx`
+  - Obras (`emailContacto`): `src/pages/ObrasPage.tsx`, `src/data/mockObras.ts`
+  - Datos / Sync / Edge Functions: `src/lib/supabaseData.ts`, `src/db/dexie.ts`, `supabase/functions/send-report-email/index.ts`
+- **Notas de entorno:** Workspace `C:\LTJ PWA` (Windows PowerShell, usar `npm.cmd` / `npx.cmd`; `git push origin main` ya autenticado con `credential.helper = store` en `~/.gitconfig` para uso por SSH/Termius).
