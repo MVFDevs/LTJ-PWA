@@ -21,6 +21,7 @@ interface ObraFormState {
   direccion: string;
   personaContacto: string;
   telefonoContacto: string;
+  emailContacto: string;
   plazoPagoDias: string;
   ventanaAvisoDias: string;
   activa: boolean;
@@ -32,6 +33,7 @@ const EMPTY_FORM: ObraFormState = {
   direccion: '',
   personaContacto: '',
   telefonoContacto: '',
+  emailContacto: '',
   plazoPagoDias: '30',
   ventanaAvisoDias: '5',
   activa: true,
@@ -67,6 +69,7 @@ export function ObrasPage({
       direccion: obra.direccion ?? '',
       personaContacto: obra.personaContacto ?? '',
       telefonoContacto: obra.telefonoContacto ?? '',
+      emailContacto: obra.emailContacto ?? '',
       plazoPagoDias: String(obra.plazoPagoDias),
       ventanaAvisoDias: String(obra.ventanaAvisoDias),
       activa: obra.activa,
@@ -109,11 +112,16 @@ export function ObrasPage({
     e.preventDefault();
     const nombre = form.nombre.trim();
     const constructora = form.constructora.trim();
+    const emailContacto = form.emailContacto.trim();
     const plazo = Number(form.plazoPagoDias);
     const ventana = Number(form.ventanaAvisoDias);
 
     if (!nombre || !constructora) {
       setError('Nombre de obra y constructora son obligatorios.');
+      return;
+    }
+    if (emailContacto && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailContacto)) {
+      setError('Ingresa un email de contacto válido.');
       return;
     }
     if (!Number.isInteger(plazo) || plazo < 1 || plazo > 120) {
@@ -133,6 +141,7 @@ export function ObrasPage({
       direccion: form.direccion.trim() || undefined,
       personaContacto: form.personaContacto.trim() || undefined,
       telefonoContacto: form.telefonoContacto.trim() || undefined,
+      emailContacto: emailContacto || undefined,
       plazoPagoDias: plazo,
       ventanaAvisoDias: ventana,
       activa: form.activa,
@@ -252,6 +261,17 @@ export function ObrasPage({
               />
             </label>
 
+            <label className="text-xs font-medium text-[var(--on-surface-variant)] sm:col-span-2">
+              <span>Email de contacto</span>
+              <input
+                type="email"
+                value={form.emailContacto}
+                onChange={(e) => setForm((f) => ({ ...f, emailContacto: e.target.value }))}
+                placeholder="Ej. contacto@constructora.cl"
+                className="w-full rounded-xl border border-[var(--outline)] bg-[var(--surface-container-low)] px-3 py-2.5 text-sm text-[var(--on-surface)]"
+              />
+            </label>
+
             <label className="text-xs font-medium text-[var(--on-surface-variant)]">
               <span>Plazo de pago (días)</span>
               <input
@@ -328,9 +348,17 @@ export function ObrasPage({
                   {obra.constructora} · Plazo {obra.plazoPagoDias} d · Aviso{' '}
                   {obra.ventanaAvisoDias} d antes
                 </p>
-                {(obra.direccion || obra.personaContacto || obra.telefonoContacto) && (
+                {(obra.direccion ||
+                  obra.personaContacto ||
+                  obra.telefonoContacto ||
+                  obra.emailContacto) && (
                   <p className="mt-0.5 text-xs text-[var(--on-surface-variant)]">
-                    {[obra.direccion, obra.personaContacto, obra.telefonoContacto]
+                    {[
+                      obra.direccion,
+                      obra.personaContacto,
+                      obra.telefonoContacto,
+                      obra.emailContacto,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>

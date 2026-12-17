@@ -5,6 +5,7 @@ export interface Obra {
   direccion?: string;
   personaContacto?: string;
   telefonoContacto?: string;
+  emailContacto?: string;
   plazoPagoDias: number;
   ventanaAvisoDias: number;
   activa: boolean;

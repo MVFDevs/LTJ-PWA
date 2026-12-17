@@ -5,6 +5,7 @@ create table if not exists public.obras (
   id uuid primary key default gen_random_uuid(),
   nombre text not null,
   constructora text not null,
+  email_contacto text,
   plazo_pago_dias integer not null default 30 check (plazo_pago_dias between 1 and 120),
   ventana_aviso_dias integer not null default 5 check (ventana_aviso_dias between 1 and 30),
   activa boolean not null default true,

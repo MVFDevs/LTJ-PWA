@@ -13,6 +13,7 @@ interface ObraRow {
   nombre: string;
   plazo_pago_dias: number;
   dias_aviso_vencimiento: number;
+  email_contacto?: string | null;
   activo: boolean;
   constructoras: { nombre: string } | { nombre: string }[] | null;
 }
@@ -75,7 +76,7 @@ export async function fetchObrasFromSupabase(): Promise<Obra[] | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('obras')
-    .select('id, constructora_id, nombre, plazo_pago_dias, dias_aviso_vencimiento, activo, constructoras(nombre)')
+    .select('id, constructora_id, nombre, plazo_pago_dias, dias_aviso_vencimiento, email_contacto, activo, constructoras(nombre)')
     .order('nombre');
 
   if (error || !data) return null;
@@ -84,6 +85,7 @@ export async function fetchObrasFromSupabase(): Promise<Obra[] | null> {
     id: row.id,
     nombre: row.nombre,
     constructora: pickRel(row.constructoras, 'nombre', 'Constructora'),
+    emailContacto: row.email_contacto ?? undefined,
     plazoPagoDias: row.plazo_pago_dias,
     ventanaAvisoDias: row.dias_aviso_vencimiento,
     activa: row.activo,
@@ -203,6 +205,7 @@ export async function upsertObraToSupabase(
     id: ensureUuid(obra.id),
     constructora_id: ensureUuid(constructoraId),
     nombre: obra.nombre,
+    email_contacto: obra.emailContacto?.trim() || null,
     plazo_pago_dias: obra.plazoPagoDias,
     dias_aviso_vencimiento: obra.ventanaAvisoDias,
     activo: obra.activa,
