@@ -41,6 +41,7 @@ export interface ReportRecord {
   numerosGuia?: string[];
   comentarios?: string;
   firmaDataUrl?: string;
+  conductorFirmaDataUrl?: string;
   activo?: boolean;
   syncStatus: 'pending' | 'synced';
   createdAt: number;

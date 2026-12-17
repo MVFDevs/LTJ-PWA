@@ -451,14 +451,22 @@ export function ReportDocument({ record, constructora, logoDataUrl }: ReportPdfP
         <View style={styles.signaturesRow}>
           <View style={styles.signatureBlock}>
             <View style={styles.signatureImageWrap}>
-              <Text style={styles.signatureNameHint}>
-                {record.conductorNombre
-                  ? `${record.conductorNombre}${record.camionPatente ? ` (${record.camionPatente})` : ''}`
-                  : ' '}
-              </Text>
+              {record.conductorFirmaDataUrl ? (
+                <Image src={record.conductorFirmaDataUrl} style={styles.signatureImage} />
+              ) : (
+                <Text style={styles.signatureNameHint}>
+                  {record.conductorNombre
+                    ? `${record.conductorNombre}${record.camionPatente ? ` (${record.camionPatente})` : ''}`
+                    : ' '}
+                </Text>
+              )}
             </View>
             <View style={styles.signatureLine}>
-              <Text style={styles.signatureLabel}>Nombre y Firma</Text>
+              <Text style={styles.signatureLabel}>
+                {record.conductorFirmaDataUrl && record.conductorNombre
+                  ? `Nombre y Firma · ${record.conductorNombre}`
+                  : 'Nombre y Firma'}
+              </Text>
             </View>
           </View>
 

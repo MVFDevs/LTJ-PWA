@@ -23,6 +23,7 @@ describe('ReportDocument', () => {
           numerosGuia: ['G-101', 'G-102'],
           comentarios: 'Viaje sin novedades',
           firmaDataUrl: SAMPLE_SIGNATURE_PNG,
+          conductorFirmaDataUrl: SAMPLE_SIGNATURE_PNG,
           syncStatus: 'synced',
           createdAt: Date.now(),
         }}

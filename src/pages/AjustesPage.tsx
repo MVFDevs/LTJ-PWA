@@ -74,7 +74,7 @@ export function AjustesPage({
               Mi firma manuscrita ({usuario})
             </h2>
             <p className="text-xs text-[var(--on-surface-variant)]">
-              Se adjuntará automáticamente en los reports PDF que generes con tu sesión.
+              Se adjuntará automáticamente en el lado izquierdo (conductor) de los reports PDF que generes.
             </p>
           </div>
         </div>
