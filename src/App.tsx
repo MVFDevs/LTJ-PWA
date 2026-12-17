@@ -36,6 +36,7 @@ import {
   upsertConstructoraToSupabase,
   upsertObraToSupabase,
   upsertUsuarioProfileToSupabase,
+  updateUserFirmaInSupabase,
   type CamionItem,
   type ConductorItem,
   type ConstructoraItem,
@@ -344,6 +345,25 @@ export function App() {
     (matchedProfile
       ? [matchedProfile.nombre, matchedProfile.apellido].filter(Boolean).join(' ')
       : authUser?.nombre) || 'Administrador';
+  const userFirmaDataUrl = matchedProfile?.firmaDataUrl ?? '';
+
+  const handleSaveUserFirma = async (firmaDataUrl: string): Promise<boolean> => {
+    const clean = firmaDataUrl.trim();
+    const targetId = matchedProfile?.id ?? authUser?.id;
+    if (!targetId) return false;
+
+    if (matchedProfile) {
+      const updated: UsuarioItem = {
+        ...matchedProfile,
+        firmaDataUrl: clean || undefined,
+      };
+      setUsuarios((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      await db.usuarios.put(updated);
+    }
+
+    if (!isOnline) return false;
+    return updateUserFirmaInSupabase(targetId, clean || null);
+  };
 
   const handleLogout = () => {
     if (supabase) void supabase.auth.signOut();
@@ -514,6 +534,7 @@ export function App() {
               camiones={camiones.filter((c) => c.activo)}
               isOnline={isOnline}
               usuario={usuarioActivo}
+              userFirmaDataUrl={userFirmaDataUrl}
               openCreateSignal={openReportSignal}
               onConsumeCreateSignal={() => setOpenReportSignal(0)}
             />
@@ -553,6 +574,8 @@ export function App() {
             <AjustesPage
               emisorNombre={emisorNombre}
               onSaveEmisor={handleSaveEmisor}
+              userFirmaDataUrl={userFirmaDataUrl}
+              onSaveUserFirma={handleSaveUserFirma}
               usuario={usuarioActivo}
             />
           )}

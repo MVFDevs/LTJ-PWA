@@ -438,6 +438,7 @@ export interface UsuarioItem {
   correo: string;
   rolCodigo: string;
   activo: boolean;
+  firmaDataUrl?: string;
 }
 
 export async function fetchRolesFromSupabase(): Promise<RoleItem[] | null> {
@@ -454,24 +455,31 @@ export async function fetchUsuariosFromSupabase(): Promise<UsuarioItem[] | null>
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, nombre, rol_codigo, activo')
+    .select('id, nombre, rol_codigo, activo, firma_data_url')
     .order('nombre');
   if (error || !data) return null;
-  return (data as { id: string; nombre: string; rol_codigo: string; activo: boolean }[]).map(
-    (row) => {
-      const parts = row.nombre.trim().split(/\s+/);
-      const nombre = parts[0] ?? row.nombre;
-      const apellido = parts.slice(1).join(' ');
-      return {
-        id: row.id,
-        nombre,
-        apellido,
-        correo: '',
-        rolCodigo: row.rol_codigo || 'admin',
-        activo: row.activo ?? true,
-      };
-    },
-  );
+  return (
+    data as {
+      id: string;
+      nombre: string;
+      rol_codigo: string;
+      activo: boolean;
+      firma_data_url: string | null;
+    }[]
+  ).map((row) => {
+    const parts = row.nombre.trim().split(/\s+/);
+    const nombre = parts[0] ?? row.nombre;
+    const apellido = parts.slice(1).join(' ');
+    return {
+      id: row.id,
+      nombre,
+      apellido,
+      correo: '',
+      rolCodigo: row.rol_codigo || 'admin',
+      activo: row.activo ?? true,
+      firmaDataUrl: row.firma_data_url ?? undefined,
+    };
+  });
 }
 
 export async function upsertUsuarioProfileToSupabase(item: UsuarioItem): Promise<boolean> {
@@ -482,7 +490,20 @@ export async function upsertUsuarioProfileToSupabase(item: UsuarioItem): Promise
     nombre: fullName,
     rol_codigo: item.rolCodigo || 'admin',
     activo: item.activo,
+    firma_data_url: item.firmaDataUrl?.trim() || null,
   });
+  return !error;
+}
+
+export async function updateUserFirmaInSupabase(
+  userId: string,
+  firmaDataUrl: string | null,
+): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase
+    .from('profiles')
+    .update({ firma_data_url: firmaDataUrl?.trim() || null })
+    .eq('id', ensureUuid(userId));
   return !error;
 }
 

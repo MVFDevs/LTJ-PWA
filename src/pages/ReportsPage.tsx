@@ -34,6 +34,7 @@ interface ReportsPageProps {
   camiones: CamionItem[];
   isOnline: boolean;
   usuario: string;
+  userFirmaDataUrl?: string;
   openCreateSignal?: number;
   onConsumeCreateSignal?: () => void;
 }
@@ -44,6 +45,7 @@ const createEmptyDraft = (
   defaultObraId: string,
   defaultConductorId: string,
   defaultCamionId: string,
+  defaultFirmaDataUrl = '',
 ): ReportDraft => ({
   id: DRAFT_ID,
   obraId: defaultObraId,
@@ -56,7 +58,7 @@ const createEmptyDraft = (
   valorNeto: '',
   numerosGuia: [],
   comentarios: '',
-  firmaDataUrl: '',
+  firmaDataUrl: defaultFirmaDataUrl,
   updatedAt: Date.now(),
 });
 
@@ -74,7 +76,7 @@ const mergeSavedDraft = (
   ...saved,
   numerosGuia: Array.isArray(saved?.numerosGuia) ? saved.numerosGuia : base.numerosGuia,
   comentarios: typeof saved?.comentarios === 'string' ? saved.comentarios : base.comentarios,
-  firmaDataUrl: typeof saved?.firmaDataUrl === 'string' ? saved.firmaDataUrl : base.firmaDataUrl,
+  firmaDataUrl: saved?.firmaDataUrl ? saved.firmaDataUrl : base.firmaDataUrl,
 });
 
 export function ReportsPage({
@@ -83,6 +85,7 @@ export function ReportsPage({
   camiones,
   isOnline,
   usuario,
+  userFirmaDataUrl = '',
   openCreateSignal = 0,
   onConsumeCreateSignal,
 }: ReportsPageProps) {
@@ -131,11 +134,16 @@ export function ReportsPage({
       if (savedDraft) {
         setDraft(
           mergeSavedDraft(
-            createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+            createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId, userFirmaDataUrl),
             savedDraft,
           ),
         );
         setDraftSavedAt(savedDraft.updatedAt);
+      } else if (userFirmaDataUrl) {
+        setDraft((prev) => ({
+          ...prev,
+          firmaDataUrl: prev.firmaDataUrl || userFirmaDataUrl,
+        }));
       }
       setReports(savedReports);
     })();
@@ -186,18 +194,27 @@ export function ReportsPage({
         if (savedDraft) {
           setDraft(
             mergeSavedDraft(
-              createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+              createEmptyDraft(
+                defaultObraId,
+                defaultConductorId,
+                defaultCamionId,
+                userFirmaDataUrl,
+              ),
               savedDraft,
             ),
           );
           setDraftSavedAt(savedDraft.updatedAt);
         } else {
-          setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+          setDraft(
+            createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId, userFirmaDataUrl),
+          );
           setDraftSavedAt(null);
         }
       })
       .catch(() => {
-        setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+        setDraft(
+          createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId, userFirmaDataUrl),
+        );
         setDraftSavedAt(null);
       });
   };
@@ -382,7 +399,7 @@ export function ReportsPage({
     });
 
     setReports((prev) => [{ ...finalRecord, id }, ...prev]);
-    setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+    setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId, userFirmaDataUrl));
     setGuiaInput('');
     setDraftSavedAt(null);
     setModalOpen(false);
