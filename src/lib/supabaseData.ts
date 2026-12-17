@@ -486,6 +486,20 @@ export async function upsertUsuarioProfileToSupabase(item: UsuarioItem): Promise
   return !error;
 }
 
+async function extractEdgeFunctionError(error: { message: string }): Promise<string> {
+  let detailed = error.message;
+  const ctx = (error as { context?: Response }).context;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      const body = (await ctx.json()) as { error?: string };
+      if (body?.error) detailed = body.error;
+    } catch {
+      // fallback to error.message
+    }
+  }
+  return detailed;
+}
+
 export async function createAuthUsuarioInSupabase(input: {
   correo: string;
   password: string;
@@ -499,20 +513,32 @@ export async function createAuthUsuarioInSupabase(input: {
     { body: input },
   );
   if (error) {
-    let detailed = error.message;
-    const ctx = (error as { context?: Response }).context;
-    if (ctx && typeof ctx.json === 'function') {
-      try {
-        const body = (await ctx.json()) as { error?: string };
-        if (body?.error) detailed = body.error;
-      } catch {
-        // fallback to error.message
-      }
-    }
-    return { id: null, error: detailed };
+    return { id: null, error: await extractEdgeFunctionError(error) };
   }
   if (data?.error) {
     return { id: null, error: data.error };
   }
   return { id: data?.id ?? null };
+}
+
+export async function sendReportPdfEmail(input: {
+  to: string;
+  numeroReport: string;
+  obraNombre: string;
+  fecha: string;
+  filename: string;
+  pdfBase64: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase no configurado.' };
+  const { data, error } = await supabase.functions.invoke<{ ok?: boolean; error?: string }>(
+    'send-report-email',
+    { body: input },
+  );
+  if (error) {
+    return { ok: false, error: await extractEdgeFunctionError(error) };
+  }
+  if (data?.error) {
+    return { ok: false, error: data.error };
+  }
+  return { ok: Boolean(data?.ok) };
 }

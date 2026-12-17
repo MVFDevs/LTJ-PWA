@@ -4,6 +4,7 @@ import {
   ClipboardText,
   Clock,
   CloudArrowUp,
+  FilePdf,
   PencilSimple,
   Plus,
   Power,
@@ -15,6 +16,7 @@ import { db, type ReportDraft, type ReportRecord } from '../db/dexie';
 import { formatClp } from '../data/mockCobranza';
 import type { Obra } from '../data/mockObras';
 import {
+  sendReportPdfEmail,
   syncReportToSupabase,
   type CamionItem,
   type ConductorItem,
@@ -22,6 +24,8 @@ import {
 import { logAudit } from '../db/auditLog';
 import { UntitledModal } from '../components/UntitledModal';
 import { formatDateDdMmYyyy } from '../lib/dateFormat';
+import { openPdfOrDownload } from '../pdf/openEdpPdf';
+import { blobToBase64, generateReportPdfBlob } from '../pdf/openReportPdf';
 
 interface ReportsPageProps {
   obras: Obra[];
@@ -381,6 +385,50 @@ export function ReportsPage({
         ? `Report #${numero} guardado y sincronizado en Supabase.`
         : `Report #${numero} guardado localmente (pendiente de sincronización).`,
     );
+
+    const recipientEmail = obra.emailContacto?.trim() || 'palmacesa@leontribujuda.cl';
+    try {
+      const pdfBlob = await generateReportPdfBlob({
+        record: finalRecord,
+        constructora: obra.constructora,
+      });
+      const filename = `reporte-diario-${numero}.pdf`;
+      if (isOnline) {
+        const pdfBase64 = await blobToBase64(pdfBlob);
+        const emailResult = await sendReportPdfEmail({
+          to: recipientEmail,
+          numeroReport: numero,
+          obraNombre: obra.nombre,
+          fecha: formatDateDdMmYyyy(draft.fecha),
+          filename,
+          pdfBase64,
+        });
+        if (emailResult.ok) {
+          toast.success(`PDF enviado a ${recipientEmail}.`);
+        } else {
+          toast.error(
+            `Report guardado, pero no se pudo enviar el correo: ${emailResult.error ?? 'error desconocido'}`,
+          );
+        }
+      } else {
+        openPdfOrDownload(pdfBlob, filename);
+      }
+    } catch {
+      toast.error('No se pudo generar el PDF del report.');
+    }
+  };
+
+  const handleOpenReportPdf = async (r: ReportRecord) => {
+    const obra = obras.find((o) => o.id === r.obraId);
+    try {
+      const blob = await generateReportPdfBlob({
+        record: r,
+        constructora: obra?.constructora ?? '',
+      });
+      openPdfOrDownload(blob, `reporte-diario-${r.numeroReport}.pdf`);
+    } catch {
+      toast.error('No se pudo generar el PDF del report.');
+    }
   };
 
   return (
@@ -560,6 +608,14 @@ export function ReportsPage({
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenReportPdf(r)}
+                          aria-label={`Ver PDF Report #${r.numeroReport}`}
+                          className="rounded-lg border border-[var(--outline)] p-1.5 text-[var(--on-surface-variant)] hover:bg-[var(--surface-container-high)] hover:text-[var(--on-surface)]"
+                        >
+                          <FilePdf size={14} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditModal(r)}
