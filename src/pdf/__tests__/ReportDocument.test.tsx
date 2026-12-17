@@ -2,8 +2,11 @@ import { renderToBuffer } from '@react-pdf/renderer';
 import { describe, expect, it } from 'vitest';
 import { ReportDocument } from '../ReportDocument';
 
+const SAMPLE_SIGNATURE_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 describe('ReportDocument', () => {
-  it('genera un PDF válido con el formato de Reporte Diario', async () => {
+  it('genera un PDF válido con el formato de Reporte Diario y firma adjunta', async () => {
     const buffer = await renderToBuffer(
       <ReportDocument
         constructora="Constructora Prueba S.A."
@@ -19,6 +22,7 @@ describe('ReportDocument', () => {
           valorNeto: 250000,
           numerosGuia: ['G-101', 'G-102'],
           comentarios: 'Viaje sin novedades',
+          firmaDataUrl: SAMPLE_SIGNATURE_PNG,
           syncStatus: 'synced',
           createdAt: Date.now(),
         }}

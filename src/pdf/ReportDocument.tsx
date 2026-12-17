@@ -295,6 +295,17 @@ const styles = StyleSheet.create({
     color: '#68776D',
     marginBottom: 2,
   },
+  signatureImageWrap: {
+    height: 36,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  signatureImage: {
+    width: 130,
+    height: 34,
+    objectFit: 'contain',
+  },
   signatureLine: {
     width: '100%',
     borderTopWidth: 1,
@@ -449,7 +460,13 @@ export function ReportDocument({ record, constructora, logoDataUrl }: ReportPdfP
           </View>
 
           <View style={styles.signatureBlock}>
-            <Text style={styles.signatureNameHint}> </Text>
+            <View style={styles.signatureImageWrap}>
+              {record.firmaDataUrl ? (
+                <Image src={record.firmaDataUrl} style={styles.signatureImage} />
+              ) : (
+                <Text style={styles.signatureNameHint}> </Text>
+              )}
+            </View>
             <View style={styles.signatureLine}>
               <Text style={styles.signatureLabel}>Nombre y Firma</Text>
             </View>

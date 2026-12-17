@@ -23,6 +23,7 @@ import {
 } from '../lib/supabaseData';
 import { logAudit } from '../db/auditLog';
 import { UntitledModal } from '../components/UntitledModal';
+import { SignaturePad } from '../components/SignaturePad';
 import { formatDateDdMmYyyy } from '../lib/dateFormat';
 import { openPdfOrDownload } from '../pdf/openEdpPdf';
 import { blobToBase64, generateReportPdfBlob } from '../pdf/openReportPdf';
@@ -55,6 +56,7 @@ const createEmptyDraft = (
   valorNeto: '',
   numerosGuia: [],
   comentarios: '',
+  firmaDataUrl: '',
   updatedAt: Date.now(),
 });
 
@@ -72,6 +74,7 @@ const mergeSavedDraft = (
   ...saved,
   numerosGuia: Array.isArray(saved?.numerosGuia) ? saved.numerosGuia : base.numerosGuia,
   comentarios: typeof saved?.comentarios === 'string' ? saved.comentarios : base.comentarios,
+  firmaDataUrl: typeof saved?.firmaDataUrl === 'string' ? saved.firmaDataUrl : base.firmaDataUrl,
 });
 
 export function ReportsPage({
@@ -223,6 +226,7 @@ export function ReportsPage({
       valorNeto: String(r.valorNeto),
       numerosGuia: r.numerosGuia ?? [],
       comentarios: r.comentarios ?? '',
+      firmaDataUrl: r.firmaDataUrl ?? '',
       updatedAt: Date.now(),
     });
     setModalOpen(true);
@@ -317,6 +321,7 @@ export function ReportsPage({
         valorNeto: valor,
         numerosGuia,
         comentarios: comentarios || undefined,
+        firmaDataUrl: draft.firmaDataUrl || undefined,
         syncStatus: 'pending',
       };
       const remoteId = isOnline ? await syncReportToSupabase(updated) : null;
@@ -354,6 +359,7 @@ export function ReportsPage({
       valorNeto: valor,
       numerosGuia,
       comentarios: comentarios || undefined,
+      firmaDataUrl: draft.firmaDataUrl || undefined,
       activo: true,
       syncStatus: 'pending',
       createdAt: Date.now(),
@@ -853,6 +859,11 @@ export function ReportsPage({
                 className="mt-1 w-full resize-y px-3 py-2 text-sm"
               />
             </label>
+
+            <SignaturePad
+              value={draft.firmaDataUrl ?? ''}
+              onChange={(val) => updateField('firmaDataUrl', val)}
+            />
           </div>
 
           <div className="flex justify-end gap-2 border-t border-[var(--outline-variant)] pt-4">
