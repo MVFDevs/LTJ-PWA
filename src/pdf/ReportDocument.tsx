@@ -284,6 +284,7 @@ const styles = StyleSheet.create({
     paddingTop: 36,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-end',
     gap: 48,
   },
   signatureBlock: {
@@ -449,11 +450,13 @@ export function ReportDocument({ record, constructora, logoDataUrl }: ReportPdfP
 
         <View style={styles.signaturesRow}>
           <View style={styles.signatureBlock}>
-            <Text style={styles.signatureNameHint}>
-              {record.conductorNombre
-                ? `${record.conductorNombre}${record.camionPatente ? ` (${record.camionPatente})` : ''}`
-                : ' '}
-            </Text>
+            <View style={styles.signatureImageWrap}>
+              <Text style={styles.signatureNameHint}>
+                {record.conductorNombre
+                  ? `${record.conductorNombre}${record.camionPatente ? ` (${record.camionPatente})` : ''}`
+                  : ' '}
+              </Text>
+            </View>
             <View style={styles.signatureLine}>
               <Text style={styles.signatureLabel}>Nombre y Firma</Text>
             </View>
