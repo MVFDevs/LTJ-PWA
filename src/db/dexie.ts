@@ -18,6 +18,8 @@ export interface ReportDraft {
   desde: string;
   hasta: string;
   valorNeto: string;
+  numerosGuia: string[];
+  comentarios: string;
   updatedAt: number;
 }
 
@@ -35,6 +37,8 @@ export interface ReportRecord {
   desde: string;
   hasta: string;
   valorNeto: number;
+  numerosGuia?: string[];
+  comentarios?: string;
   activo?: boolean;
   syncStatus: 'pending' | 'synced';
   createdAt: number;

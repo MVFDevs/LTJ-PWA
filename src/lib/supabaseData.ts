@@ -27,6 +27,8 @@ interface ReportRow {
   origen: string;
   destino: string;
   monto_neto_clp: number;
+  numeros_guia?: string[] | null;
+  comentarios?: string | null;
   anulado: boolean;
   created_at: string;
   obras: { nombre: string } | { nombre: string }[] | null;
@@ -136,13 +138,28 @@ export async function fetchConductoresFromSupabase(): Promise<ConductorItem[] | 
 
 export async function fetchReportsFromSupabase(): Promise<ReportRecord[] | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase
+  const baseSelect =
+    'id, obra_id, conductor_id, camion_id, fecha, numero, origen, destino, monto_neto_clp, anulado, created_at, obras(nombre), conductores(nombre), camiones(patente)';
+  let { data, error } = await supabase
     .from('reports')
     .select(
-      'id, obra_id, conductor_id, camion_id, fecha, numero, origen, destino, monto_neto_clp, anulado, created_at, obras(nombre), conductores(nombre), camiones(patente)',
+      'id, obra_id, conductor_id, camion_id, fecha, numero, origen, destino, monto_neto_clp, numeros_guia, comentarios, anulado, created_at, obras(nombre), conductores(nombre), camiones(patente)',
     )
     .order('created_at', { ascending: false })
     .limit(100);
+
+  if (
+    error &&
+    (error.message.includes('numeros_guia') || error.message.includes('comentarios'))
+  ) {
+    const fallback = await supabase
+      .from('reports')
+      .select(baseSelect)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error || !data) return null;
 
@@ -159,6 +176,8 @@ export async function fetchReportsFromSupabase(): Promise<ReportRecord[] | null>
     desde: row.origen,
     hasta: row.destino,
     valorNeto: row.monto_neto_clp,
+    numerosGuia: Array.isArray(row.numeros_guia) ? row.numeros_guia : [],
+    comentarios: row.comentarios ?? undefined,
     activo: !row.anulado,
     syncStatus: 'synced',
     createdAt: new Date(row.created_at).getTime(),
@@ -226,24 +245,40 @@ export async function syncReportToSupabase(record: ReportRecord): Promise<string
   if (!userData.user) return null;
 
   const id = ensureUuid(record.remoteId);
-  const { error } = await supabase.from('reports').upsert(
+  const basePayload = {
+    id,
+    client_id: id,
+    numero,
+    fecha: record.fecha,
+    origen: record.desde,
+    destino: record.hasta,
+    monto_neto_clp: record.valorNeto,
+    obra_id: ensureUuid(record.obraId),
+    camion_id: record.camionId && UUID_RE.test(record.camionId) ? record.camionId : null,
+    conductor_id:
+      record.conductorId && UUID_RE.test(record.conductorId) ? record.conductorId : null,
+    anulado: record.activo === false,
+    created_by: userData.user.id,
+  };
+
+  let { error } = await supabase.from('reports').upsert(
     {
-      id,
-      client_id: id,
-      numero,
-      fecha: record.fecha,
-      origen: record.desde,
-      destino: record.hasta,
-      monto_neto_clp: record.valorNeto,
-      obra_id: ensureUuid(record.obraId),
-      camion_id: record.camionId && UUID_RE.test(record.camionId) ? record.camionId : null,
-      conductor_id:
-        record.conductorId && UUID_RE.test(record.conductorId) ? record.conductorId : null,
-      anulado: record.activo === false,
-      created_by: userData.user.id,
+      ...basePayload,
+      numeros_guia: record.numerosGuia ?? [],
+      comentarios: record.comentarios?.trim() || null,
     },
     { onConflict: 'numero' },
   );
+
+  if (
+    error &&
+    (error.message.includes('numeros_guia') || error.message.includes('comentarios'))
+  ) {
+    const fallback = await supabase
+      .from('reports')
+      .upsert(basePayload, { onConflict: 'numero' });
+    error = fallback.error;
+  }
 
   return error ? null : id;
 }

@@ -19,6 +19,8 @@ create table if not exists public.reports (
   desde text not null,
   hasta text not null,
   valor_neto integer not null check (valor_neto > 0),
+  numeros_guia text[] not null default '{}',
+  comentarios text,
   anulado boolean not null default false,
   created_by uuid references auth.users(id),
   created_at timestamptz not null default now()

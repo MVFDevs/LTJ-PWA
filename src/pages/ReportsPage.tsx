@@ -8,6 +8,7 @@ import {
   Plus,
   Power,
   WarningCircle,
+  X,
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { db, type ReportDraft, type ReportRecord } from '../db/dexie';
@@ -47,7 +48,25 @@ const createEmptyDraft = (
   desde: '',
   hasta: '',
   valorNeto: '',
+  numerosGuia: [],
+  comentarios: '',
   updatedAt: Date.now(),
+});
+
+const parseGuiasInput = (raw: string): string[] =>
+  raw
+    .split(/[,;\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+const mergeSavedDraft = (
+  base: ReportDraft,
+  saved?: Partial<ReportDraft> | null,
+): ReportDraft => ({
+  ...base,
+  ...saved,
+  numerosGuia: Array.isArray(saved?.numerosGuia) ? saved.numerosGuia : base.numerosGuia,
+  comentarios: typeof saved?.comentarios === 'string' ? saved.comentarios : base.comentarios,
 });
 
 export function ReportsPage({
@@ -68,6 +87,7 @@ export function ReportsPage({
   const [draft, setDraft] = useState<ReportDraft>(() =>
     createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
   );
+  const [guiaInput, setGuiaInput] = useState('');
   const [reports, setReports] = useState<ReportRecord[]>([]);
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,10 +120,12 @@ export function ReportsPage({
       ]);
       if (!active) return;
       if (savedDraft) {
-        setDraft({
-          ...createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
-          ...savedDraft,
-        });
+        setDraft(
+          mergeSavedDraft(
+            createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+            savedDraft,
+          ),
+        );
         setDraftSavedAt(savedDraft.updatedAt);
       }
       setReports(savedReports);
@@ -120,7 +142,10 @@ export function ReportsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openCreateSignal]);
 
-  const updateField = (field: keyof Omit<ReportDraft, 'id' | 'updatedAt'>, value: string) => {
+  const updateField = <K extends keyof Omit<ReportDraft, 'id' | 'updatedAt'>>(
+    field: K,
+    value: ReportDraft[K],
+  ) => {
     setError(null);
     const next: ReportDraft = {
       ...draft,
@@ -133,18 +158,36 @@ export function ReportsPage({
     }
   };
 
+  const addGuiasFromInput = () => {
+    const incoming = parseGuiasInput(guiaInput);
+    if (incoming.length === 0) return;
+    const merged = Array.from(new Set([...draft.numerosGuia, ...incoming]));
+    updateField('numerosGuia', merged);
+    setGuiaInput('');
+  };
+
+  const removeGuia = (guiaToRemove: string) => {
+    updateField(
+      'numerosGuia',
+      draft.numerosGuia.filter((g) => g !== guiaToRemove),
+    );
+  };
+
   const openCreateModal = () => {
     setEditingReport(null);
     setError(null);
+    setGuiaInput('');
     setModalOpen(true);
     void db.drafts
       .get(DRAFT_ID)
       .then((savedDraft) => {
         if (savedDraft) {
-          setDraft({
-            ...createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
-            ...savedDraft,
-          });
+          setDraft(
+            mergeSavedDraft(
+              createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId),
+              savedDraft,
+            ),
+          );
           setDraftSavedAt(savedDraft.updatedAt);
         } else {
           setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
@@ -160,6 +203,7 @@ export function ReportsPage({
   const openEditModal = (r: ReportRecord) => {
     setEditingReport(r);
     setError(null);
+    setGuiaInput('');
     setDraft({
       id: DRAFT_ID,
       obraId: r.obraId,
@@ -170,6 +214,8 @@ export function ReportsPage({
       desde: r.desde,
       hasta: r.hasta,
       valorNeto: String(r.valorNeto),
+      numerosGuia: r.numerosGuia ?? [],
+      comentarios: r.comentarios ?? '',
       updatedAt: Date.now(),
     });
     setModalOpen(true);
@@ -244,6 +290,9 @@ export function ReportsPage({
     }
 
     const conductorNombre = [conductor.nombre, conductor.apellidos].filter(Boolean).join(' ');
+    const pendingGuias = parseGuiasInput(guiaInput);
+    const numerosGuia = Array.from(new Set([...draft.numerosGuia, ...pendingGuias]));
+    const comentarios = draft.comentarios.trim();
 
     if (editingReport) {
       const updated: ReportRecord = {
@@ -259,6 +308,8 @@ export function ReportsPage({
         desde,
         hasta,
         valorNeto: valor,
+        numerosGuia,
+        comentarios: comentarios || undefined,
         syncStatus: 'pending',
       };
       const remoteId = isOnline ? await syncReportToSupabase(updated) : null;
@@ -277,6 +328,7 @@ export function ReportsPage({
       });
       setModalOpen(false);
       setEditingReport(null);
+      setGuiaInput('');
       toast.success(`Report #${numero} actualizado.`);
       return;
     }
@@ -293,6 +345,8 @@ export function ReportsPage({
       desde,
       hasta,
       valorNeto: valor,
+      numerosGuia,
+      comentarios: comentarios || undefined,
       activo: true,
       syncStatus: 'pending',
       createdAt: Date.now(),
@@ -316,6 +370,7 @@ export function ReportsPage({
 
     setReports((prev) => [{ ...finalRecord, id }, ...prev]);
     setDraft(createEmptyDraft(defaultObraId, defaultConductorId, defaultCamionId));
+    setGuiaInput('');
     setDraftSavedAt(null);
     setModalOpen(false);
     toast.success(
@@ -424,6 +479,8 @@ export function ReportsPage({
                 <th className="px-4 py-3 font-bold">Camión</th>
                 <th className="px-4 py-3 font-bold">Desde</th>
                 <th className="px-4 py-3 font-bold">Hasta</th>
+                <th className="px-4 py-3 font-bold">Guías</th>
+                <th className="px-4 py-3 font-bold">Comentarios</th>
                 <th className="px-4 py-3 text-right font-bold">Valor Neto</th>
                 <th className="px-4 py-3 font-bold">Estado</th>
                 <th className="px-4 py-3 text-right font-bold">Acciones</th>
@@ -456,6 +513,28 @@ export function ReportsPage({
                     </td>
                     <td className="px-4 py-3 text-[var(--on-surface-variant)]">{r.desde}</td>
                     <td className="px-4 py-3 text-[var(--on-surface-variant)]">{r.hasta}</td>
+                    <td className="px-4 py-3 text-[var(--on-surface-variant)] tabular-nums">
+                      {r.numerosGuia && r.numerosGuia.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {r.numerosGuia.map((guia) => (
+                            <span
+                              key={guia}
+                              className="inline-flex items-center rounded-md border border-[var(--outline-variant)] bg-[var(--surface-container-low)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--on-surface)]"
+                            >
+                              {guia}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td
+                      className="max-w-[180px] truncate px-4 py-3 text-[var(--on-surface-variant)]"
+                      title={r.comentarios || undefined}
+                    >
+                      {r.comentarios || '—'}
+                    </td>
                     <td className="px-4 py-3 text-right font-bold text-[var(--on-surface)] tabular-nums">
                       {formatClp(r.valorNeto)}
                     </td>
@@ -651,6 +730,68 @@ export function ReportsPage({
                 onChange={(e) => updateField('hasta', e.target.value)}
                 placeholder="Destino"
                 className="w-full px-3 py-2 text-sm"
+              />
+            </label>
+
+            <div className="space-y-2 sm:col-span-2">
+              <label className="block text-xs font-medium text-[var(--on-surface-variant)]">
+                <span>N° de guía(s) (opcional)</span>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    type="text"
+                    value={guiaInput}
+                    onChange={(e) => setGuiaInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addGuiasFromInput();
+                      }
+                    }}
+                    placeholder="Ej. 4501 (puedes agregar varias o dejar vacío)"
+                    className="w-full px-3 py-2 text-sm tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={addGuiasFromInput}
+                    disabled={!guiaInput.trim()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--outline)] px-3 py-2 text-xs font-semibold text-[var(--on-surface)] hover:bg-[var(--surface-container-high)] disabled:opacity-40"
+                  >
+                    <Plus size={14} weight="bold" />
+                    Agregar
+                  </button>
+                </div>
+              </label>
+
+              {draft.numerosGuia.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {draft.numerosGuia.map((guia) => (
+                    <span
+                      key={guia}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--outline)] bg-[var(--surface-container-low)] px-2.5 py-1 text-xs font-medium text-[var(--on-surface)] tabular-nums"
+                    >
+                      Guía {guia}
+                      <button
+                        type="button"
+                        onClick={() => removeGuia(guia)}
+                        aria-label={`Quitar guía ${guia}`}
+                        className="rounded-full p-0.5 text-[var(--on-surface-variant)] hover:bg-[var(--surface-container-high)] hover:text-[var(--danger)]"
+                      >
+                        <X size={12} weight="bold" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <label className="text-xs font-medium text-[var(--on-surface-variant)] sm:col-span-2">
+              <span>Comentarios del viaje (opcional)</span>
+              <textarea
+                rows={3}
+                value={draft.comentarios}
+                onChange={(e) => updateField('comentarios', e.target.value)}
+                placeholder="Observaciones del viaje, esperas, desvíos, etc."
+                className="mt-1 w-full resize-y px-3 py-2 text-sm"
               />
             </label>
           </div>
