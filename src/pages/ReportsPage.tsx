@@ -30,6 +30,7 @@ interface ReportsPageProps {
   isOnline: boolean;
   usuario: string;
   openCreateSignal?: number;
+  onConsumeCreateSignal?: () => void;
 }
 
 const DRAFT_ID = 'current_report';
@@ -76,6 +77,7 @@ export function ReportsPage({
   isOnline,
   usuario,
   openCreateSignal = 0,
+  onConsumeCreateSignal,
 }: ReportsPageProps) {
   const defaultObraId = obras[0]?.id ?? '';
   const defaultConductorId = conductores[0]?.id ?? '';
@@ -135,13 +137,6 @@ export function ReportsPage({
     };
   }, [defaultObraId, defaultConductorId, defaultCamionId]);
 
-  useEffect(() => {
-    if (openCreateSignal > 0) {
-      openCreateModal();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openCreateSignal]);
-
   const updateField = <K extends keyof Omit<ReportDraft, 'id' | 'updatedAt'>>(
     field: K,
     value: ReportDraft[K],
@@ -199,6 +194,14 @@ export function ReportsPage({
         setDraftSavedAt(null);
       });
   };
+
+  useEffect(() => {
+    if (openCreateSignal > 0) {
+      openCreateModal();
+      onConsumeCreateSignal?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openCreateSignal]);
 
   const openEditModal = (r: ReportRecord) => {
     setEditingReport(r);

@@ -515,6 +515,7 @@ export function App() {
               isOnline={isOnline}
               usuario={usuarioActivo}
               openCreateSignal={openReportSignal}
+              onConsumeCreateSignal={() => setOpenReportSignal(0)}
             />
           )}
           {activeTab === 'edp' && (
